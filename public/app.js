@@ -319,6 +319,8 @@ socket.on('aim', (aim) => PB.screens[PB.state?.gameType]?.onAim?.(aim));
 socket.on('cars', (cars) => PB.screens[PB.state?.gameType]?.onCars?.(cars));
 // The shooting gallery's crosshairs, new targets and shots, every tick (games/shootingGallery.js).
 socket.on('gallery', (d) => PB.screens[PB.state?.gameType]?.onGallery?.(d));
+// Storm the Keep: everything that moves, and what broke, every tick (games/storm.js).
+socket.on('storm', (d) => PB.screens[PB.state?.gameType]?.onStorm?.(d));
 
 // Full-screen "drink!" alert when someone hands you sips.
 socket.on('drink', ({ sips, reason, from, title }) => {

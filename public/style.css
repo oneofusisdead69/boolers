@@ -1858,3 +1858,79 @@ body:has(.sg-stage) :is(.tv-full, .tv-music, #tv-leave):hover { opacity: 1; }
 .sg-dot span { font-size: 0.6em; gap: 0.6em; }
 /* (A crossbow's one bolt: gone once it's shot, back when it's reloaded.) */
 .sg-fire .sg-rounds.vanish > .spent { opacity: 0; }
+
+/* ---------- Storm the Keep (public/games/storm.js) ---------- */
+/* The castle: pixel art drawn small and scaled up, always 16:9 on the TV (letterboxed). */
+.st-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 100%; margin: 0 auto; overflow: hidden; background: #120e18; flex: none; }
+.st-canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+.tv-game:has(.st-stage) { display: block; padding: 0; height: 100vh; }
+.tv-game:has(.st-stage) .tv-side, .tv-game:has(.st-stage) .tv-left-box, .tv-game:has(.st-stage) .tv-title, .tv-game:has(.st-stage) .tv-turn { display: none; }
+.tv-game:has(.st-stage) .tv-head { position: fixed; top: 0.4vh; right: 0.6vw; z-index: 3; font-size: 0.85rem; padding: 2px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); }
+.tv-game:has(.st-stage) .tv-wide { display: block; height: 100vh; }
+.tv-game:has(.st-stage) .tv-center-box { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+#tv-center:has(.st-stage) { width: 1600px; }
+body:has(.st-stage) :is(.tv-full, .tv-music, #tv-leave, .tv-sound) { top: auto; bottom: 0.5vh; padding: 3px 9px; font-size: 0.7rem; opacity: 0.3; }
+body:has(.st-stage) .tv-full { left: 0.5vw; }
+body:has(.st-stage) #tv-leave { left: calc(0.5vw + 6.2rem); }
+body:has(.st-stage) :is(.tv-music, .tv-sound) { left: auto; right: 0.5vw; transform: none; }
+/* Along the top: the level, and the boss's health once the gate's down. */
+.st-top { position: absolute; top: 1.2%; left: 1%; right: 14%; display: flex; align-items: center; gap: 24px; pointer-events: none; }
+.st-level { padding: 4px 14px; border-radius: 12px; background: rgba(10, 8, 14, 0.7); color: #fff; font-weight: 800; font-size: 22px; white-space: nowrap; }
+.st-boss { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #ffe6a0; font-weight: 900; font-size: 20px; text-shadow: 0 2px 4px #000; }
+.st-boss[hidden] { display: none; }
+.st-boss div { width: 70%; height: 16px; border-radius: 8px; background: rgba(10, 8, 14, 0.75); border: 2px solid #1b1424; overflow: hidden; }
+.st-boss i { display: block; height: 100%; width: 100%; background: linear-gradient(#ff5a5a, #b02a2a); transition: width 0.2s; }
+/* Along the bottom: each hero, and the shared lives. */
+.st-strip { position: absolute; left: 1%; right: 1%; bottom: 1.2%; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.st-lives { padding: 5px 14px; border-radius: 30px; background: rgba(10, 8, 14, 0.8); color: #fff; font-size: 24px; font-weight: 900; }
+.st-who { display: flex; align-items: center; gap: 7px; padding: 4px 12px 4px 5px; border-radius: 30px; background: rgba(10, 8, 14, 0.78); border: 3px solid var(--pc); color: #fff; font-size: 20px; font-weight: 800; }
+.st-who.down { opacity: 0.5; }
+.st-who .st-name { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-who i, .st-hearts { font-style: normal; color: #ff4a5a; letter-spacing: -1px; }
+.st-who i u, .st-hearts u { text-decoration: none; color: rgba(255, 255, 255, 0.22); }
+.st-who em { font-style: normal; font-size: 0.85em; }
+.st-who b { font-size: 24px; color: #ffd23a; font-variant-numeric: tabular-nums; }
+.st-banner { position: absolute; left: 50%; top: 32%; transform: translate(-50%, -50%); padding: 14px 40px; border-radius: 16px; background: rgba(10, 8, 14, 0.8); color: #ffe6a0; font-size: 54px; font-weight: 900; text-align: center; transition: opacity 0.8s; pointer-events: none; }
+.st-banner small { display: block; font-size: 24px; color: #fff; }
+.st-banner.out { opacity: 0; }
+.st-over { position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%); width: min(560px, 90%); background: color-mix(in srgb, var(--card) 94%, transparent); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); text-align: center; }
+.st-stage .st-over { width: 46%; font-size: 24px; }
+.st-stage .st-over h2 { font-size: 40px; }
+.st-over.win h2 { color: var(--accent); }
+.st-scores { width: 100%; border-collapse: collapse; }
+.st-scores td, .st-scores th { padding: 5px 4px; text-align: center; }
+.st-scores tr.top td { color: var(--accent); }
+.st-who-cell { display: flex; align-items: center; gap: 6px; text-align: left !important; }
+.st-key { font-size: 0.8em; }
+/* Picking a hero. */
+.st-heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.st-hero { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px; text-align: center; background: var(--card-2); color: inherit; }
+.st-hero.selected { outline: 3px solid var(--accent); }
+.st-hero small { font-size: 0.75rem; }
+.st-portrait { width: 84px; height: 84px; image-rendering: pixelated; }
+.st-pickers { display: flex; gap: 2px; min-height: 1.6rem; }
+.st-how { font-size: 0.85rem; }
+#tv-center .st-pick { width: 100%; }
+/* The gamepad: the whole phone, held sideways. */
+.st-pad { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #2a2033, #120e18); touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; color: #fff; }
+.st-view { position: absolute; inset: 0; }
+.st-me-big { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); text-align: center; opacity: 0.85; }
+.st-me-big .st-portrait { width: 30vmin; height: 30vmin; }
+.st-hud { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 4px 12px; border-radius: 12px; background: rgba(10, 8, 14, 0.65); font-size: 0.9rem; white-space: nowrap; max-width: 80vw; overflow: hidden; }
+.st-lvl { color: #ffe6a0; font-weight: 800; }
+.st-exit { position: absolute; top: 6px; left: 6px; }
+.st-exit .end-mini { background: rgba(0, 0, 0, 0.5); }
+.st-dpad { position: absolute; left: 4vw; bottom: 5vh; width: 42vmin; height: 42vmin; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); }
+.st-dpad span { position: absolute; font-size: 8vmin; opacity: 0.6; transform: translate(-50%, -50%); pointer-events: none; }
+.st-dpad .u { left: 50%; top: 17%; } .st-dpad .d { left: 50%; top: 83%; } .st-dpad .l { left: 17%; top: 50%; } .st-dpad .r { left: 83%; top: 50%; }
+.st-dpad[data-dir="1"] .l, .st-dpad[data-dir="5"] .l, .st-dpad[data-dir="9"] .l, .st-dpad[data-dir="2"] .r, .st-dpad[data-dir="6"] .r, .st-dpad[data-dir="10"] .r,
+.st-dpad[data-dir="4"] .u, .st-dpad[data-dir="5"] .u, .st-dpad[data-dir="6"] .u, .st-dpad[data-dir="8"] .d, .st-dpad[data-dir="9"] .d, .st-dpad[data-dir="10"] .d { opacity: 1; color: #ffd23a; }
+.st-btns { position: absolute; right: 4vw; bottom: 5vh; width: 46vmin; height: 40vmin; }
+.st-b { position: absolute; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 8vmin; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+.st-b small { font-size: 2.6vmin; font-weight: 800; }
+.st-b.on { background: rgba(255, 210, 58, 0.45); transform: scale(0.95); }
+.st-b.jump { right: 0; top: 0; width: 22vmin; height: 22vmin; }
+.st-b.attack { left: 4vmin; bottom: 0; width: 22vmin; height: 22vmin; }
+.st-b.bomb { left: 0; top: 0; width: 13vmin; height: 13vmin; font-size: 6vmin; }
+.st-pad-over { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); overflow: auto; }
+.st-pad-over .st-over { font-size: 0.9rem; }

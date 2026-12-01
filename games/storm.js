@@ -1316,6 +1316,54 @@ const fireList = (g) => [...Object.keys(g.fire).map(Number), ...g.flames.map((f)
 const crumbleList = (g) => g.crumbles.flatMap((c) => c.tiles);
 const itemList = (g) => g.items.map((it) => [it.id, it.k === 'bomb' ? 1 : 0, r2(it.x), r2(it.y)]);
 
+// For trying things out (and screenshots): only with STORM_DEV=1. To a level, into its boss fight,
+// winning or losing it, or a moment staged by the first hero: a collapse, a blast, a fire.
+function devAction(room, ctx, a) {
+  const g = room.game;
+  const to = Number(a.zone);
+  if (Number.isInteger(to) && to >= 0 && to < ZONES.length) startLevel(room, ctx, to);
+  if (g.phase !== 'play') return;
+  const lv = level(g);
+  const h = g.heroes.find((x) => !x.dead) || g.heroes[0];
+  if (!h) return;
+  const cx = Math.floor(h.x);
+  const fy = Math.floor(h.y); // the row under its feet
+  const put = (x, y, t) => { if (x > 0 && x < lv.w - 1 && y >= 0 && y < H - 1) setTile(g, lv, y * lv.w + x, t); };
+  // (The staged moments clear a flat patch of ground just ahead first.)
+  const flatten = () => {
+    for (let x = cx + 2; x <= cx + 11; x++) for (let y = 0; y < H - 1; y++) put(x, y, y >= fy ? T.GROUND : T.EMPTY);
+    g.enemies = g.enemies.filter((e) => e.x < cx + 2 || e.x > cx + 12);
+    news(g).checks.length = 0;
+  };
+  if (a.do === 'boss') closeGate(g, lv);
+  else if (a.do === 'win') { if (!g.gateClosed) closeGate(g, lv); g.boss.hp = 0; }
+  else if (a.do === 'lose') { g.lives = 0; for (const m of g.heroes) down(g, m); }
+  else if (a.do === 'heal') { for (const m of g.heroes) if (m.dead) respawn(g, lv, m); }
+  else if (a.do === 'collapse') {
+    // A stone ledge over a guard, on one short pillar: knock the pillar out.
+    flatten();
+    for (let x = cx + 4; x <= cx + 9; x++) for (const y of [fy - 4, fy - 3]) put(x, y, T.BRICK);
+    for (const y of [fy - 2, fy - 1]) put(cx + 4, y, T.BRICK);
+    spawnEnemy(g, 'guard', cx + 7.5, fy, { awake: true, cd: 5, stun: 3 });
+    news(g).checks.length = 0;
+    breakTile(g, lv, (fy - 1) * lv.w + cx + 4, h.id);
+  } else if (a.do === 'boom') {
+    flatten();
+    for (let y = fy - 3; y < fy; y++) { put(cx + 8, y, T.BRICK); put(cx + 9, y, T.BRICK); }
+    put(cx + 6, fy - 1, T.KEG);
+    put(cx + 7, fy - 1, T.KEG);
+    spawnEnemy(g, 'footman', cx + 5.5, fy, { awake: true, cd: 5 });
+    lightKeg(g, lv, (fy - 1) * lv.w + cx + 6, 0.6, h.id);
+  } else if (a.do === 'fire') {
+    flatten();
+    for (let x = cx + 3; x <= cx + 10; x++) put(x, fy - 1, x % 3 ? T.HAY : T.CRATE);
+    put(cx + 11, fy - 1, T.BRICK);
+    for (let x = cx + 4; x <= cx + 10; x++) put(x, fy - 3, T.PLANK);
+    for (let y = fy - 3; y < fy; y++) put(cx + 10, y, T.TIMBER);
+    ignite(g, lv, (fy - 1) * lv.w + cx + 3);
+  }
+}
+
 const hostHere = (room) => room.players.some((p) => p.id === room.hostId && p.connected);
 
 module.exports = {
@@ -1393,12 +1441,8 @@ module.exports = {
       g.lives = LIVES;
       ctx.log(room, '🔁 Once more unto the breach!');
       startLevel(room, ctx, g.zone);
-    } else if (action.type === 'devSkip' && DEV) {
-      // (For trying things out: STORM_DEV=1. To a level, or into its boss fight.)
-      const to = Number(action.zone);
-      if (Number.isInteger(to) && to >= 0 && to < ZONES.length) startLevel(room, ctx, to);
-      if (action.boss && g.phase === 'play') closeGate(g, level(g));
-    } else return 'quiet';
+    } else if (action.type === 'dev' && DEV) devAction(room, ctx, action);
+    else return 'quiet';
     return undefined;
   },
 

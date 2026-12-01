@@ -48,6 +48,8 @@ app.get('/tv', (req, res) => res.sendFile(path.join(__dirname, 'public/tv.html')
 app.get('/aim-lab', (req, res) => res.sendFile(path.join(__dirname, 'public/aim-lab.html')));
 // Avatar and colour lists, shared with the phones.
 app.get('/looks.js', (req, res) => res.sendFile(path.join(__dirname, 'lib/looks.js')));
+// Storm the Keep's level generator, for the screens to build the same levels (public/games/storm.js).
+app.get('/siege-levels.js', (req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'lib/siegeLevels.js')));
 // Room styles (dive bar, tavern…), shared with the phones and the TV: their names, colours and
 // fonts. The art comes a look at a time (below), so a phone only downloads the room it's in.
 // `version` names this build of the looks: it's in each look's address, so a browser can keep
