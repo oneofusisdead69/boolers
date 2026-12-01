@@ -156,7 +156,22 @@ function leaveRoom() {
 }
 
 // Taps on anything with data-act send a game action; data-cmd sends a room command.
-PB.onTaps($app, (cmd, data) => (cmd === 'leaveRoom' ? leaveRoom() : socket.emit(cmd, data)));
+PB.onTaps($app, (cmd, data) => {
+  if (cmd === 'leaveRoom') return leaveRoom();
+  // The host's venue is remembered for their next room; picking one closes the venue list.
+  if (cmd === 'setStyle') {
+    store.set('lastVenue', data.style);
+    if (venuesOpen) { venuesOpen = false; render(); }
+  }
+  socket.emit(cmd, data);
+});
+// The venue list's "…" opens it; ✕, or a tap outside the list, closes it.
+$app.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-venues]');
+  if (!v || (v.classList.contains('venue-pop') && e.target !== v)) return;
+  venuesOpen = v.dataset.venues === 'open';
+  render();
+});
 
 // ---------- Connection ----------
 
@@ -175,6 +190,10 @@ document.addEventListener('visibilitychange', () => {
   const room = store.get('room');
   if (room) socket.emit('join', { code: room, playerId, key: playerKey, name: store.get('name'), ...lookToSend() }, () => {});
 });
+
+// A new version of the site: reload, once any game in progress is over (see PB.checkBuild).
+const midGame = () => !!PB.state && PB.state.phase !== 'lobby';
+socket.on('build', (build) => PB.checkBuild(build, midGame));
 
 socket.on('connect', () => {
   // Rejoin automatically after a refresh or a dropped connection.
@@ -298,6 +317,8 @@ function playSounds(prev, s) {
 socket.on('aim', (aim) => PB.screens[PB.state?.gameType]?.onAim?.(aim));
 // Where the cars are in a race, many times a second (games/trackRacing.js).
 socket.on('cars', (cars) => PB.screens[PB.state?.gameType]?.onCars?.(cars));
+// The shooting gallery's crosshairs, new targets and shots, every tick (games/shootingGallery.js).
+socket.on('gallery', (d) => PB.screens[PB.state?.gameType]?.onGallery?.(d));
 
 // Full-screen "drink!" alert when someone hands you sips.
 socket.on('drink', ({ sips, reason, from, title }) => {
@@ -378,7 +399,13 @@ function renderHome() {
     <div class="card">
       <h2>📱 Pass and play</h2>
       <p class="muted">One phone, passed around. No room code needed.</p>
-      <div class="pass-play">
+      <div class="segmented game-menus pp-menus">${MENUS.map(([id, label], i) => `
+        <button class="${i ? '' : 'selected'}" data-pp-menu="${id}">${label}</button>`).join('')}</div>
+      <div class="pass-play" data-pp-list="notBool" hidden>
+        <a class="btn-link" href="/play/local.html?game=darts">🎯 Darts</a>
+        <a class="btn-link" href="/play/local.html?game=jeopardy">🟦 Bool Jeopardy</a>
+      </div>
+      <div class="pass-play" data-pp-list="bool">
         <a class="btn-link" href="/play/local.html?game=slevens">🎲 Slevens</a>
         <a class="btn-link" href="/play/local.html?game=madMax">🃏 Mad Max</a>
         <a class="btn-link" href="/play/local.html?game=rideTheBus">🚌 Ride the Bus</a>
@@ -387,17 +414,22 @@ function renderHome() {
         <a class="btn-link" href="/play/local.html?game=shotPoker">☠️ Shot Poker</a>
         <a class="btn-link" href="/play/local.html?game=horseRace">🏇 Horse Race</a>
         <a class="btn-link" href="/play/local.html?game=aceRace">♠️ Ace Race</a>
-        <a class="btn-link" href="/play/local.html?game=darts">🎯 Darts</a>
         <a class="btn-link" href="/play/local.html?game=boatRace">🚣 Boat Race</a>
         <a class="btn-link" href="/play/local.html?game=beerPong">🏓 Beer Pong</a>
         <a class="btn-link" href="/play/local.html?game=quarters">🪙 Quarters</a>
-        <a class="btn-link" href="/play/local.html?game=jeopardy">🟦 Bool Jeopardy</a>
       </div>
     </div>
     <div class="spacer"></div>
     ${fullscreenButtons()}
   `;
   PB.layout($app, '.ls-l');
+  // Pass and play's two menus: the toggle shows one list or the other.
+  $app.querySelectorAll('[data-pp-menu]').forEach((b) => {
+    b.onclick = () => {
+      $app.querySelectorAll('[data-pp-menu]').forEach((x) => x.classList.toggle('selected', x === b));
+      $app.querySelectorAll('[data-pp-list]').forEach((l) => { l.hidden = l.dataset.ppList !== b.dataset.ppMenu; });
+    };
+  });
   bindFullscreenButtons();
   const $name = document.getElementById('name');
   const $code = document.getElementById('code');
@@ -408,7 +440,8 @@ function renderHome() {
     if (!name) { $err.textContent = 'Enter your name'; $name.focus(); return; }
     store.set('name', name);
     fullscreen.enter();
-    socket.emit(event, { ...payload, name, playerId, key: playerKey, ...lookToSend() }, (res) => {
+    const style = event === 'create' ? store.get('lastVenue') || undefined : undefined;
+    socket.emit(event, { ...payload, name, playerId, key: playerKey, style, ...lookToSend() }, (res) => {
       if (res.error) { $err.textContent = res.error; return; }
       homeError = '';
       store.set('room', res.code);
@@ -474,6 +507,9 @@ function renderRecap() {
 }
 
 // The host picks how the room looks; everyone's phone (and the TV) follows.
+// The full venue list pops up from the lobby's "…" button.
+let venuesOpen = false;
+
 function roomStyleCard(s) {
   const { STYLES } = ROOM_STYLES;
   const style = STYLES[s.look] || STYLES[s.style] || STYLES.classic;
@@ -484,10 +520,37 @@ function roomStyleCard(s) {
   return `<div class="card room-style-card">
       <h2>Venue &amp; style</h2>
       <input id="venue" maxlength="32" placeholder="Name it, e.g. Noah's Basement" value="${PB.esc(s.venue)}" autocomplete="off">
-      ${PB.roomStylePicker(s.randomStyle ? 'random' : s.style, (id) => `data-cmd="setStyle" data-style="${PB.esc(id)}"`)}
+      ${PB.venuePicker(s.randomStyle ? 'random' : s.style, s.style, (id) => `data-cmd="setStyle" data-style="${PB.esc(id)}"`, { open: venuesOpen })}
       ${s.randomStyle ? `<p class="muted center">🔀 Now: ${PB.esc(STYLES[s.style]?.label || '')} · somewhere new every game</p>` : ''}
       ${style.welcome ? `<p class="muted center">${PB.esc(style.welcome)}</p>` : ''}
     </div>`;
+}
+
+// The lobby's two game menus: Bool Games (the drinking games) and (Not) Bool Games (group games
+// that aren't about drinking). Which one the host is looking at; null = the selected game's.
+const MENUS = [['bool', '🍻 Bool Games'], ['notBool', '🎲 (Not) Bool Games']];
+let lobbyMenu = null;
+
+function gamePicker(s) {
+  const selected = s.games.find((g) => g.id === s.selectedGame);
+  const menu = lobbyMenu || selected?.menu || 'bool';
+  const list = s.games.filter((g) => (g.menu || 'bool') === menu);
+  return `
+    <div class="segmented game-menus">${MENUS.map(([id, label]) => `
+      <button class="${id === menu ? 'selected' : ''}" data-menu="${id}">${label}</button>`).join('')}</div>
+    <div class="games">${list.map((g) => `
+      <button class="game-option ${g.id === s.selectedGame ? 'selected' : ''}" data-cmd="selectGame" data-game-id="${PB.esc(g.id)}">
+        ${PB.esc(g.name)}${g.bestWithTv ? '<span class="tv-best">📺 Best with a TV</span>' : ''}<small>${PB.esc(g.description)}</small>
+      </button>`).join('') || '<p class="muted center">More coming soon.</p>'}</div>`;
+}
+
+// A game can add its own panel to the lobby (Shooting Gallery: your gun), from its screens'
+// lobby(state); its screens load the first time it's picked.
+function lobbyPanel(game) {
+  if (!game?.lobbyPanel) return '';
+  const screens = PB.screens[game.id];
+  if (!screens) { PB.loadScreens(game.id, render); return ''; }
+  return screens.lobby?.(PB.state) || '';
 }
 
 function renderLobby() {
@@ -517,13 +580,11 @@ function renderLobby() {
       ${host && Trip.isOn() ? Trip.setup(s) : `
       <h2>Game</h2>
       ${host
-        ? `<div class="games">${s.games.map((g) => `
-            <button class="game-option ${g.id === s.selectedGame ? 'selected' : ''}" data-cmd="selectGame" data-game-id="${PB.esc(g.id)}">
-              ${PB.esc(g.name)}${g.bestWithTv ? '<span class="tv-best">📺 Best with a TV</span>' : ''}<small>${PB.esc(g.description)}</small>
-            </button>`).join('')}</div>`
-        : `<p><strong>${PB.esc(game.name)}</strong>${game.bestWithTv ? ' <span class="tv-best">📺 Best with a TV</span>' : ''}</p><p class="muted">${PB.esc(game.description)}</p>`}
+        ? gamePicker(s)
+        : `<p class="muted game-menu-tag">${game.menu === 'notBool' ? '🎲 (Not) Bool Games' : '🍻 Bool Games'}</p><p><strong>${PB.esc(game.name)}</strong>${game.bestWithTv ? ' <span class="tv-best">📺 Best with a TV</span>' : ''}</p><p class="muted">${PB.esc(game.description)}</p>`}
       ${PB.howToPlay(game.rules, `How to play ${game.name}`)}
       ${renderOptions()}
+      ${lobbyPanel(game)}
       ${host && s.custom.length ? `
         <div class="custom-row">
           <small>${PB.hasCustom(game.id) ? '✏️ Using your edits' : 'Write your own questions and rules'}</small>
@@ -549,6 +610,15 @@ function renderLobby() {
   `;
   PB.layout($app, '.ls-l');
   bindFullscreenButtons();
+  // Switching menus picks that menu's first game, unless the selected one is already in it.
+  $app.querySelectorAll('[data-menu]').forEach((b) => {
+    b.onclick = () => {
+      lobbyMenu = b.dataset.menu;
+      const inMenu = s.games.filter((g) => (g.menu || 'bool') === lobbyMenu);
+      if (inMenu.length && !inMenu.some((g) => g.id === s.selectedGame)) socket.emit('selectGame', { gameId: inMenu[0].id });
+      render();
+    };
+  });
   Trip.bind($app, (event, data) => socket.emit(event, data), render);
   // The venue's name is saved when you finish typing it.
   const venue = document.getElementById('venue');
@@ -575,6 +645,7 @@ function renderLobby() {
   $app.querySelectorAll('[data-option]').forEach((b) => {
     b.onclick = () => socket.emit('setOption', { id: b.dataset.option, value: JSON.parse(b.dataset.value) });
   });
+  PB.screens[game.id]?.lobbyBind?.();
   document.getElementById('customize')?.addEventListener('click', () => PB.editCustom(game.id, game.name, s.custom, render));
   const $start = document.getElementById('start');
   if ($start) {
@@ -623,6 +694,7 @@ function turnGlow() {
 }
 
 function render() {
+  PB.reloadIfDue(midGame);
   turnGlow();
   compactAlert();
   ROOM_STYLES.apply(PB.state?.look || PB.state?.style);

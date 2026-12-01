@@ -176,6 +176,20 @@
       document.head.appendChild(script);
     },
 
+    // A page left open across a deploy runs the old screens against the new server (a new game's
+    // live data has nowhere to go). The server says which build it is on every connection: on a
+    // new one, reload, straight away if nothing's going on (the TV, the home page, the lobby), or
+    // once the game in progress is back in the lobby.
+    checkBuild(build, busy = () => false) {
+      if (!build) return;
+      if (PB._build && PB._build !== build) PB._reloadDue = true;
+      PB._build ??= build;
+      PB.reloadIfDue(busy);
+    },
+    reloadIfDue(busy = () => false) {
+      if (PB._reloadDue && !busy()) { PB._reloadDue = false; location.reload(); }
+    },
+
     // A page left open across a deploy has the old stylesheet but loads a game's screens fresh, so
     // a new game would arrive unstyled. Before loading screens on a page that's been open a while,
     // fetch the stylesheet again (swapped in once it's loaded, so nothing flashes).
@@ -232,6 +246,23 @@
     // The room styles to pick from (the seasonal ones under their own heading). `attrs(id)` is
     // what a style's button does when tapped (its data-* attributes).
     // ('random' picks a new venue every game; `selected` is 'random' then.)
+    // The venue, compactly: the one you're in (or last played), Random, and "…" for the whole list
+    // (PB.roomStylePicker, in a pop-up the page opens: `open`, with data-venues="open"/"close").
+    venuePicker(selected, current, attrs, { open = false } = {}) {
+      const { STYLES } = ROOM_STYLES;
+      const st = STYLES[current] || STYLES.classic;
+      const id = STYLES[current] ? current : 'classic';
+      return `<div class="room-styles venue-row">
+          <button class="${selected === id ? 'selected' : ''}" ${attrs(id)}><span>${PB.esc(st.emoji)}</span>${PB.esc(st.label)}</button>
+          <button class="${selected === 'random' ? 'selected' : ''}" ${attrs('random')}><span>🔀</span>Random</button>
+          <button data-venues="open" aria-label="All venues"><span>⋯</span>All venues</button>
+        </div>
+        ${open ? `<div class="venue-pop" data-venues="close"><div class="card venue-pop-card">
+          <div class="venue-pop-head"><h2>Pick a venue</h2><button class="secondary" data-venues="close" aria-label="Close">✕</button></div>
+          ${PB.roomStylePicker(selected, attrs)}
+        </div></div>` : ''}`;
+    },
+
     roomStylePicker(selected, attrs) {
       const { STYLES } = ROOM_STYLES;
       const random = `<button class="${selected === 'random' ? 'selected' : ''}" ${attrs('random')}><span>🔀</span>Random</button>`;

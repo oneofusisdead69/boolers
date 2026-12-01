@@ -44,6 +44,8 @@ app.use(compression());
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/healthz', (req, res) => res.send('ok'));
 app.get('/tv', (req, res) => res.sendFile(path.join(__dirname, 'public/tv.html')));
+// Aim Lab: try the Shooting Gallery's phone aiming on its own, with live numbers (no room or TV).
+app.get('/aim-lab', (req, res) => res.sendFile(path.join(__dirname, 'public/aim-lab.html')));
 // Avatar and colour lists, shared with the phones.
 app.get('/looks.js', (req, res) => res.sendFile(path.join(__dirname, 'lib/looks.js')));
 // Room styles (dive bar, tavern…), shared with the phones and the TV: their names, colours and
@@ -109,6 +111,13 @@ app.get('/drawing/:code/:key/:i', (req, res) => {
 });
 
 // QR code that links straight to the join screen for a room.
+// The Aim Lab's pairing code, as a QR that opens the lab on a phone as the gun.
+app.get('/qr-lab/:code', async (req, res) => {
+  const code = String(req.params.code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const url = `${req.protocol}://${req.get('host')}/aim-lab?gun=${code}`;
+  res.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 1 }));
+});
+
 app.get('/qr/:code', async (req, res) => {
   const code = String(req.params.code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const url = `${req.protocol}://${req.get('host')}/?room=${code}`;
@@ -368,6 +377,26 @@ const ctx = createContext({ emit, broadcast, signal, bank: questionBank });
 
 // Starts a game in the room: the host's pick, or the next stop of Around the World. `mine` is the
 // host's custom content (questions, rules…), if they wrote any.
+// Dresses a room up as a venue, or 'random' (a different one each game: see startGame). False for
+// anything else.
+function setStyle(room, style) {
+  if (style === 'random') {
+    if (!room.randomStyle) {
+      room.randomStyle = true;
+      room.style = ROOM_STYLES.pickRandom(room.style);
+      newMood(room);
+    }
+    return true;
+  }
+  if (!ROOM_STYLES.PICKABLE.includes(style)) return false;
+  room.randomStyle = false;
+  if (room.style !== style) {
+    room.style = style;
+    newMood(room);
+  }
+  return true;
+}
+
 function newRoom(hostId) {
   const code = makeCode();
   const r = {
@@ -459,9 +488,56 @@ function removePlayer(room, playerId) {
 // ---------- Sockets ----------
 
 // The list of games never changes, so each phone and TV gets it once, when it connects.
-const GAME_LIST = Object.values(GAMES).map(({ id, name, description, minPlayers, rules = [], bestWithTv = false }) => ({ id, name, description, minPlayers, rules, bestWithTv }));
+// Which version of the pages this server serves: a hash of everything under public/ (and the games,
+// whose rules phones run in pass and play). A page from an older one reloads itself (public/pb.js:
+// PB.checkBuild), so it doesn't run old screens against new games.
+const BUILD = (() => {
+  const h = crypto.createHash('sha1');
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const at = path.join(dir, f.name);
+      if (f.isDirectory()) walk(at);
+      else h.update(f.name).update(fs.readFileSync(at));
+    }
+  };
+  walk(path.join(__dirname, 'public'));
+  walk(path.join(__dirname, 'games'));
+  return h.digest('hex').slice(0, 12);
+})();
+
+// menu: 'bool' (the drinking games) or 'notBool' (group games that aren't about drinking).
+const GAME_LIST = Object.values(GAMES).map(({ id, name, description, minPlayers, rules = [], bestWithTv = false, menu = 'bool', lobbyPanel = false }) => ({ id, name, description, minPlayers, rules, bestWithTv, menu, lobbyPanel }));
+
+// Aim Lab pairs (public/aim-lab.html): a screen's code -> its socket. A phone with the code
+// sends its aim and shots straight through to that screen; nothing is kept.
+const labs = new Map();
 
 io.on('connection', (socket) => {
+  socket.emit('build', BUILD);
+  socket.on('labScreen', (_, ack) => {
+    if (typeof ack !== 'function') return;
+    let code;
+    do code = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+    while (labs.has(code));
+    labs.set(code, socket.id);
+    socket.data.lab = code;
+    ack({ code });
+  });
+  socket.on('labGun', (d, ack) => {
+    if (typeof ack !== 'function') return;
+    const to = labs.get(String(d?.code || '').toUpperCase());
+    if (!to) return ack({ error: 'No Aim Lab screen with that code' });
+    socket.data.labTo = to;
+    const screen = io.sockets.sockets.get(to);
+    if (screen) screen.data.labGun = socket.id;
+    io.to(to).emit('labHello');
+    ack({ ok: true });
+  });
+  // Aim many times a second (volatile: a late one is no use), shots reliably.
+  socket.on('labAim', (d) => { if (socket.data.labTo && d && typeof d === 'object') io.to(socket.data.labTo).volatile.emit('labAim', d); });
+  socket.on('labShot', (d) => { if (socket.data.labTo && d && typeof d === 'object') io.to(socket.data.labTo).emit('labShot', d); });
+  socket.on('labHit', (d) => { if (socket.data.labGun && d && typeof d === 'object') io.to(socket.data.labGun).emit('labHit', { hit: !!d.hit }); });
+  socket.on('disconnect', () => { if (socket.data.lab) labs.delete(socket.data.lab); });
   socket.emit('games', GAME_LIST);
   let room = null;
   let player = null;
@@ -500,7 +576,7 @@ io.on('connection', (socket) => {
     ensureHost(r);
   }
 
-  on('create', ({ name, playerId, key, avatar, color, drink } = {}, ack = () => {}) => {
+  on('create', ({ name, playerId, key, avatar, color, drink, style } = {}, ack = () => {}) => {
     name = cleanName(name);
     if (!name) return ack({ error: 'Enter your name' });
     if (!validId(playerId)) return ack({ error: 'Missing player id' });
@@ -510,6 +586,8 @@ io.on('connection', (socket) => {
     analytics.track('room_created');
     const p = { id: playerId, key: validId(key) ? key : null, name, drinks: 0, connected: true, socketId: socket.id, ...LOOKS.choose({ avatar, color, drink }) };
     r.players.push(p);
+    // A new room starts where the host's last one was (their phone remembers the venue).
+    if (style) setStyle(r, style);
     attach(r, p);
     ack({ ok: true, code });
     broadcast(r);
@@ -602,21 +680,7 @@ io.on('connection', (socket) => {
   // 'random' is a different venue each game (see startGame).
   on('setStyle', ({ style } = {}) => {
     if (!hostOnly()) return;
-    if (style === 'random') {
-      if (!room.randomStyle) {
-        room.randomStyle = true;
-        room.style = ROOM_STYLES.pickRandom(room.style);
-        newMood(room);
-      }
-      return broadcast(room);
-    }
-    if (!ROOM_STYLES.PICKABLE.includes(style)) return;
-    room.randomStyle = false;
-    if (room.style !== style) {
-      room.style = style;
-      newMood(room);
-    }
-    broadcast(room);
+    if (setStyle(room, style)) broadcast(room);
   });
 
   on('selectGame', ({ gameId } = {}) => {

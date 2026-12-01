@@ -48,6 +48,8 @@ function watch(c) {
   });
 }
 
+// A new version of the site: the TV reloads straight away (it comes back to the same room).
+socket.on('build', (build) => PB.checkBuild(build));
 socket.on('connect', () => (code ? watch(code) : render()));
 socket.on('disconnect', (reason) => reason === 'io server disconnect' && socket.connect());
 // Turned away by a server that's handing over to a new one: try again in a moment (it won't on its own).
@@ -79,6 +81,8 @@ socket.on('state', (s) => {
 socket.on('aim', (aim) => PB.screens[PB.state?.gameType]?.onAim?.(aim));
 // Where the cars are in a race, many times a second (games/trackRacing.js).
 socket.on('cars', (cars) => PB.screens[PB.state?.gameType]?.onCars?.(cars));
+// The shooting gallery's crosshairs, new targets and shots, every tick (games/shootingGallery.js).
+socket.on('gallery', (d) => PB.screens[PB.state?.gameType]?.onGallery?.(d));
 
 // Every drink pops up on the TV, with a buzz, and the drinker's glass tips up.
 const sipping = new Set();
@@ -231,7 +235,7 @@ function lobbyScreen(s) {
           <div class="tv-player ${p.connected ? '' : 'offline'}">${PB.avatar(p.id, 'lg')}<span>${esc(p.name)}${p.id === s.hostId ? ' 👑' : ''}</span></div>`).join('') || '<p class="muted">Nobody here yet</p>'}</div>
       </div>
       <div class="card tv-lobby-game">
-        <h2>Up next</h2>
+        <h2>Up next <small class="tv-menu-tag">${game.menu === 'notBool' ? '🎲 (Not) Bool Games' : '🍻 Bool Games'}</small></h2>
         <div class="tv-game-name">${esc(game.name)}</div>
         <p class="muted">${esc(game.description)}</p>
         ${game.rules.length ? `<ol class="tv-rules">${game.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>` : ''}
