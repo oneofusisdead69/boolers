@@ -18,6 +18,7 @@ const analytics = require('./lib/analytics');
 const { createBots, isBot } = require('./lib/bots');
 const { createRoomStore } = require('./lib/roomStore');
 const { createQuestionBank } = require('./lib/questionBank');
+const birthday = require('./lib/birthday');
 
 // Every file in ./games is a game. See games/README.md for the module shape.
 const GAMES = Object.fromEntries(
@@ -235,6 +236,8 @@ function viewFor(room, player) {
     randomStyle: !!room.randomStyle,
     look: lookOf(room), // what the room looks like right now (the Lighthouse's weather)
     venue: room.venue || '',
+    // Whose birthday it is, at the Birthday venue ({ id, name }, or null: lib/birthday.js).
+    birthday: birthday.view(room),
     trip: trips.view(room, player.id),
     // The end-of-night recap, while the host has it open.
     recap: room.recap ? night.summary(room, room.venue || ROOM_STYLES.STYLES[room.style]?.label, !!room.venue) : null,
@@ -273,6 +276,8 @@ if (!process.env.K_SERVICE) {
     if (!ROOM_STYLES.PICKABLE.includes(r.style)) r.style = 'classic';
     newMood(r);
     if (ROOM_STYLES.STYLES[r.style]?.moods?.some(([id]) => id === look)) r.mood = look;
+    // &birthday=1: it's the first player's birthday (at the Birthday venue).
+    if (q.birthday) birthday.set(r, r.hostId, r.players[Math.max(0, Number(q.birthday) - 1)]?.id);
     if (GAMES[q.game]) startGame(r, q.game);
     res.redirect(`/tv?room=${r.code}&preview=1${q.moment !== undefined ? `&moment=${Number(q.moment) || 0}` : ''}`);
   });
@@ -373,7 +378,7 @@ const questionBank = createQuestionBank({
   file: path.join(path.dirname(process.env.ROOM_STORE_FILE || '.rooms.json'), '.bigTomBank.json'),
   ...(process.env.BIG_TOM_BANK_CHANCE ? { chance: Number(process.env.BIG_TOM_BANK_CHANCE) } : {}),
 });
-const ctx = createContext({ emit, broadcast, signal, bank: questionBank });
+const ctx = createContext({ emit, broadcast, signal, bank: questionBank, menuOf: (type) => GAMES[type]?.menu || 'bool' });
 
 // Starts a game in the room: the host's pick, or the next stop of Around the World. `mine` is the
 // host's custom content (questions, rules…), if they wrote any.
@@ -481,6 +486,8 @@ function stashAway(room, p) {
 
 function removePlayer(room, playerId) {
   room.players = room.players.filter((p) => p.id !== playerId);
+  // (Gone for good: no more birthday. Someone only away for a game keeps theirs.)
+  birthday.forget(room, playerId);
   ensureHost(room);
   if (room.game) GAMES[room.game.type].check?.(room, ctx);
 }
@@ -674,6 +681,13 @@ io.on('connection', (socket) => {
     if (!hostOnly()) return;
     room.venue = String(venue || '').replace(/\s+/g, ' ').trim().slice(0, 32);
     broadcast(room);
+  });
+
+  // At the Birthday venue, the host picks whose birthday it is: one of the players, or nobody
+  // (playerId '' or null). Any time, even mid-game.
+  on('setBirthday', ({ playerId } = {}) => {
+    if (!room || !player) return;
+    if (birthday.set(room, player.id, playerId == null ? null : String(playerId))) broadcast(room);
   });
 
   // The host dresses the room up (any time, even mid-game).

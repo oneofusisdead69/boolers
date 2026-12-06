@@ -1072,6 +1072,20 @@ main.ls .dt-board { max-width: min(100%, 86vh); }
 .venue-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .venue-pop-head button { width: auto; padding: 6px 12px; }
 .room-welcome b { font-size: 1.2rem; }
+/* The birthday person (lib/birthday.js): a party hat on their avatar, everywhere avatars show; the
+   host's picker in the venue card. */
+.av.bday { position: relative; }
+.av.bday::before { content: ''; position: absolute; left: 50%; bottom: 72%; width: 0.82em; height: 1em; margin-left: -0.2em; transform: rotate(16deg); transform-origin: 50% 100%;
+  background: repeating-linear-gradient(-35deg, #ff5fae 0 0.15em, #ffd23f 0.15em 0.3em, #3ee0c6 0.3em 0.45em); clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
+.av.bday::after { content: ''; position: absolute; left: 50%; bottom: calc(72% + 0.86em); width: 0.36em; height: 0.36em; margin-left: 0.09em; border-radius: 50%; background: #fff6c8; box-shadow: 0 0 0 0.05em #ff5fae, 0 0 0.3em rgba(255, 210, 63, 0.9); }
+.tag.bday { color: #ffd23f; }
+.bday-pick { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 700; }
+.bday-pick span { flex: none; }
+.bday-pick select { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--accent); background: var(--card-2); color: var(--text); font: inherit; font-weight: 600; }
+.bday-note { font-size: 0.85rem; margin: 6px 0 0; }
+.bday-line { font-size: 1.1rem; }
+.bday-line b, .tv-bday b { color: var(--accent); }
+.give-note.give-bday { color: var(--text); }
 
 /* Liar's Dice on the TV: everyone's dice in front of them. */
 .ld-front { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 120px; }

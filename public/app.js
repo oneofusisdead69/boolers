@@ -476,6 +476,7 @@ function playerList({ showKick }) {
       ${p.id === s.me ? `<button class="av-btn" data-look aria-label="Change your avatar">${PB.avatar(p.id)}</button>` : PB.avatar(p.id)}
       <span class="name">${PB.esc(p.name)}${p.id === s.me ? ' (you) <small class="muted">tap your avatar to change it</small>' : ''}</span>
       ${p.id === s.hostId ? '<span class="tag">👑 host</span>' : ''}
+      ${PB.isBirthday(p.id) ? '<span class="tag bday">🎂 birthday</span>' : ''}
       ${p.bot ? `<span class="tag bot">🤖 ${PB.esc(BOT_LEVELS[p.bot]?.tag || 'bot')}</span>` : ''}
       ${!p.connected ? '<span class="tag">offline</span>' : ''}
       ${showKick && p.id !== s.me && p.connected && !p.bot ? `<button class="make-host" data-cmd="makeHost" data-player-id="${PB.esc(p.id)}" data-confirm="Make ${PB.esc(p.name)} the host? They'll pick the games and settings." >👑 Make host</button>` : ''}
@@ -513,9 +514,11 @@ let venuesOpen = false;
 function roomStyleCard(s) {
   const { STYLES } = ROOM_STYLES;
   const style = STYLES[s.look] || STYLES[s.style] || STYLES.classic;
+  // At the Birthday venue: whose birthday it is (lib/birthday.js).
+  const bday = s.birthday ? `<p class="center bday-line">🎂 It's <b>${PB.esc(s.birthday.name)}</b>'s birthday! 🎉</p>` : '';
   if (!s.isHost) {
-    if (!style.welcome && !s.venue) return '';
-    return `<p class="center room-welcome"><b>${PB.esc(style.emoji)} ${PB.esc(s.venue || style.label)}</b>${style.welcome ? `<br><span class="muted">${PB.esc(style.welcome)}</span>` : ''}</p>`;
+    if (!style.welcome && !s.venue) return bday;
+    return `<p class="center room-welcome"><b>${PB.esc(style.emoji)} ${PB.esc(s.venue || style.label)}</b>${style.welcome ? `<br><span class="muted">${PB.esc(style.welcome)}</span>` : ''}</p>${bday}`;
   }
   return `<div class="card room-style-card">
       <h2>Venue &amp; style</h2>
@@ -523,7 +526,20 @@ function roomStyleCard(s) {
       ${PB.venuePicker(s.randomStyle ? 'random' : s.style, s.style, (id) => `data-cmd="setStyle" data-style="${PB.esc(id)}"`, { open: venuesOpen })}
       ${s.randomStyle ? `<p class="muted center">🔀 Now: ${PB.esc(STYLES[s.style]?.label || '')} · somewhere new every game</p>` : ''}
       ${style.welcome ? `<p class="muted center">${PB.esc(style.welcome)}</p>` : ''}
+      ${birthdayPicker(s)}
     </div>`;
+}
+
+// At the Birthday venue the host picks whose birthday it is, from everyone in the room (or nobody).
+function birthdayPicker(s) {
+  if (s.style !== 'birthday' || s.randomStyle) return '';
+  const on = s.birthday?.id || '';
+  return `<label class="bday-pick"><span>🎂 Birthday:</span>
+      <select id="bday" aria-label="Whose birthday is it?">
+        <option value="" ${on ? '' : 'selected'}>Nobody picked</option>${s.players.map((p) => `
+        <option value="${PB.esc(p.id)}" ${p.id === on ? 'selected' : ''}>${PB.esc(p.avatar || '')} ${PB.esc(p.name)}${p.id === s.me ? ' (you)' : ''}</option>`).join('')}
+      </select></label>
+    ${on ? '<p class="muted center bday-note">🥳 Their name\'s on the cake, and in the Bool Games they hand out +1 sip.</p>' : ''}`;
 }
 
 // The lobby's two game menus: Bool Games (the drinking games) and (Not) Bool Games (group games
@@ -627,6 +643,7 @@ function renderLobby() {
     venue.focus();
     venue.setSelectionRange(draft.from, draft.to);
   }
+  document.getElementById('bday')?.addEventListener('change', (e) => socket.emit('setBirthday', { playerId: e.target.value }));
   if (venue) {
     const save = () => venue.value.trim() !== (PB.state.venue || '') && socket.emit('setVenue', { venue: venue.value });
     venue.addEventListener('change', save);

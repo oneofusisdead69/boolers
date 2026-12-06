@@ -58,13 +58,26 @@
       return window.LOOKS ? LOOKS.forSeat(Math.max(0, i)) : { avatar: '🙂', color: '#9aa0a6' };
     },
 
-    // The avatar in a circle of the player's colour. size: '' | 'sm' | 'lg'.
+    // The avatar in a circle of the player's colour. size: '' | 'sm' | 'lg'. The birthday person
+    // (at the Birthday venue: s.birthday) wears a party hat.
     avatar(id, size = '') {
-      return PB.avatarOf(PB.look(id), size);
+      return PB.avatarOf(PB.look(id), PB.isBirthday(id) ? `${size} bday` : size);
     },
 
     avatarOf({ avatar, color }, size = '') {
       return `<span class="av ${size}" style="--pc:${PB.esc(color)}" aria-hidden="true">${PB.esc(avatar)}</span>`;
+    },
+
+    // Is it this player's birthday (lib/birthday.js)?
+    isBirthday(id) {
+      return !!id && PB.state?.birthday?.id === id;
+    },
+
+    // Does the birthday perk apply to what `id` hands out now: their birthday, in a Bool game
+    // (not the (Not) Bool Games)? lib/birthday.js gives them one more sip to hand out.
+    birthdayPerk(s, id) {
+      const game = s?.games?.find((g) => g.id === s.gameType);
+      return PB.isBirthday(id) && (game?.menu || 'bool') !== 'notBool';
     },
 
     // Sends a game action, e.g. PB.act('roll') or PB.act('guess', { pick: 'red' }).
@@ -671,6 +684,7 @@
           }).join('')}</div>
           ${several ? '<div class="give-tools"><button class="secondary" data-give-even>⚖️ Split evenly</button><button class="secondary" data-give-random>🎲 Random</button></div>' : ''}
           <button class="give-done" data-act="give" data-alloc='${PB.esc(JSON.stringify(alloc))}' ${left ? 'disabled' : ''}>${label}</button>
+          ${PB.birthdayPerk(s, from) ? '<p class="give-note give-bday">🎂 Birthday perk: one more sip goes to whoever you give the most</p>' : ''}
           ${PB.state.deadline ? '<p class="give-note">Not done in time? They go out at random.</p>' : ''}
         </div>`;
     },

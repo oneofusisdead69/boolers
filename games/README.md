@@ -68,7 +68,7 @@ Everything else in `room.game` stays on the server unless `view` returns it.
 | Call | Does |
 |---|---|
 | `ctx.drink(room, id, sips, reason, fromId)` | Adds to the tally, logs it and buzzes that phone full-screen |
-| `ctx.giveTo(room, fromId, targetId, sips, reason)` | A player hands out sips they've won. False (nothing given) for themselves, someone unknown, or someone who's left |
+| `ctx.giveTo(room, fromId, targetId, sips, reason)` | A player hands out sips they've won. False (nothing given) for themselves, someone unknown, or someone who's left. At the Birthday venue the birthday person hands out one more, in a Bool game (`ctx.perk`, `lib/birthday.js`; `lib/give.js` does the same) |
 | `ctx.log(room, text)` | Adds a line to the activity feed |
 | `ctx.setTimer(room, ms, fn)` / `ctx.clearTimer(room)` | One countdown per room; phones show it with `PB.timer()` |
 | `ctx.endGame(room)` | Back to the lobby |
