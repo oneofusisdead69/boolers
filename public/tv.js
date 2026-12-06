@@ -226,19 +226,21 @@ function lobbyScreen(s) {
     <div class="tv-lobby">
       <div class="tv-lobby-join">
         ${s.venue ? `<div class="tv-venue">Welcome to</div><h1 class="tv-venue-name">${esc(s.venue)}</h1>` : '<h1><span class="logo-emoji">🍻</span> Bool <span>Games</span> <span class="logo-emoji">🎲</span></h1>'}
+        ${s.birthday ? `<div class="tv-bday">🎂 Happy Birthday, <b>${esc(s.birthday.name)}</b>! 🎉</div>` : ''}
         <p class="tagline">Join on your phone: scan the code, or go to <b>${esc(location.host)}</b></p>
         <div class="tv-room">
           <img class="qr" src="/qr/${esc(s.code)}" alt="QR code to join">
           <div><small>Room code</small><div class="room-code">${esc(s.code)}</div></div>
         </div>
         <div class="tv-lobby-players">${s.players.map((p) => `
-          <div class="tv-player ${p.connected ? '' : 'offline'}">${PB.avatar(p.id, 'lg')}<span>${esc(p.name)}${p.id === s.hostId ? ' 👑' : ''}</span></div>`).join('') || '<p class="muted">Nobody here yet</p>'}</div>
+          <div class="tv-player ${p.connected ? '' : 'offline'}">${PB.avatar(p.id, 'lg')}<span>${esc(p.name)}${p.id === s.hostId ? ' 👑' : ''}${PB.isBirthday(p.id) ? ' 🎂' : ''}</span></div>`).join('') || '<p class="muted">Nobody here yet</p>'}</div>
       </div>
       <div class="card tv-lobby-game">
         <h2>Up next <small class="tv-menu-tag">${game.menu === 'notBool' ? '🎲 (Not) Bool Games' : '🍻 Bool Games'}</small></h2>
         <div class="tv-game-name">${esc(game.name)}</div>
         <p class="muted">${esc(game.description)}</p>
         ${game.rules.length ? `<ol class="tv-rules">${game.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>` : ''}
+        ${s.birthday && game.menu !== 'notBool' ? `<p class="tv-perk">${esc(PERK)}</p>` : ''}
         <p class="muted">${esc(PB.name(s.hostId))} starts the game from their phone</p>
         ${ROOM_STYLES.STYLES[s.look]?.welcome ? `<p class="room-welcome"><b>${esc(ROOM_STYLES.STYLES[s.look].emoji)} ${esc(s.venue || ROOM_STYLES.STYLES[s.look].label)}</b> · ${esc(ROOM_STYLES.STYLES[s.look].welcome)}</p>` : ''}
       </div>
@@ -258,7 +260,7 @@ function seats(s) {
   // Everyone's drink sits on the rail beside them: what they picked, or whatever the room drinks.
   const drink = ROOM_STYLES.STYLES[s.look || s.style]?.drink || '🍺';
   return s.players.map((p) => `<div class="tv-seat ${p.id === turn ? 'turn' : ''} ${p.connected ? '' : 'offline'}" style="--pc:${esc(PB.look(p.id).color)}">
-      ${PB.avatar(p.id, 'lg')}<b>${esc(p.name)}</b><small>🍺 ${p.drinks}</small></div>
+      ${PB.avatar(p.id, 'lg')}<b>${esc(p.name)}${PB.isBirthday(p.id) ? ' 🎂' : ''}</b><small>🍺 ${p.drinks}</small></div>
     <div class="tv-front">${front?.(s, p.id) || ''}</div>
     <div class="tv-glass ${sipping.has(p.id) ? 'sip' : ''}" data-player="${esc(p.id)}">${esc(p.drink || drink)}</div>`).join('');
 }
@@ -322,11 +324,15 @@ function leaderboard(s, game) {
   return `<div class="card tv-board"><h2>🍺 Leaderboard</h2><ol>${board.map((p) => `
       <li>${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}</span><b>${p.drinks}</b><small>${p.total || 0} tonight</small></li>`).join('')}</ol></div>`;
 }
+// The birthday person's perk, in the Bool Games (lib/birthday.js).
+const PERK = '🎂 Birthday perk: +1 sip to hand out';
 
 function sidebar(s) {
   const game = s.games.find((x) => x.id === s.gameType);
   // A game can pick the rules that apply to how it's being played (e.g. the darts mode).
-  const rules = PB.screens[s.gameType]?.tvRules?.(s, game?.rules || []) || game?.rules || [];
+  let rules = PB.screens[s.gameType]?.tvRules?.(s, game?.rules || []) || game?.rules || [];
+  // (At the Birthday venue, with someone's birthday picked, in a Bool game: their perk.)
+  if (s.birthday && PB.birthdayPerk(s, s.birthday.id)) rules = [...rules, `${PERK} (${s.birthday.name})`];
   return `
     ${leaderboard(s, game)}
     ${rules.length ? `<div class="card tv-rules-card"><h2>📜 ${esc(game.name)}</h2><ul class="tv-rules">${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
@@ -399,7 +405,7 @@ function gameScreen(s) {
     $tv.dataset.game = s.gameType;
     $tv.innerHTML = `
       <div class="tv-game">
-        <header class="tv-head"><b class="tv-title">${esc(game.name)}</b><div id="tv-turn" class="tv-turn"></div><span class="tv-code">${s.venue ? `${esc(s.venue)} · ` : ''}Join: <b>${esc(s.code)}</b></span></header>
+        <header class="tv-head"><b class="tv-title">${esc(game.name)}</b><div id="tv-turn" class="tv-turn"></div><span class="tv-code"><span class="tv-code-bday"></span>${s.venue ? `${esc(s.venue)} · ` : ''}Join: <b>${esc(s.code)}</b></span></header>
         ${screens.tvTable === false
           ? '<div class="tv-wide"><div class="tv-left-box"><div id="tv-left"></div></div><div class="tv-center-box"><div id="tv-center"></div></div></div><div id="tv-banner" class="tv-banner"></div>'
           : '<div class="tv-table"><div class="tv-felt"></div><div id="tv-seats"></div><div class="tv-center-box"><div id="tv-center"></div></div></div><div id="tv-banner" class="tv-banner"></div>'}
@@ -413,6 +419,9 @@ function gameScreen(s) {
     placeSeats();
   }
   document.getElementById('tv-side').innerHTML = `${Trip.chip(s)}${sidebar(s)}`;
+  // (The header's kept between states: whose birthday it is can change mid-game.)
+  const bday = document.querySelector('.tv-code-bday');
+  if (bday) bday.textContent = s.birthday ? `🎂 Happy Birthday, ${s.birthday.name}! · ` : '';
   if (fillCenter(s, screens)) fit();
   PB.tickTimer();
 }

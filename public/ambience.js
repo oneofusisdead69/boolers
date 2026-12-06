@@ -3,7 +3,8 @@
 // CC0 recordings from /sounds), a few sounds now and then (gulls, a creaking timber, chips, glasses)
 // and a tune, played on the fly with the Web Audio API: the blues on the dive bar's jukebox, a
 // lute in the tavern, Drunken Sailor on the pirate ship, Shenandoah at the lighthouse, a fiddle and
-// the pipes in the Highlands pub, Bach on the organ at Halloween, a fiddle and banjo at Thanksgiving...
+// the pipes in the Highlands pub, Bach on the organ at Halloween, a fiddle and banjo at Thanksgiving,
+// a bouncy party tune at a birthday...
 // Classic is quiet.
 //
 //   Ambience.set(style, level, { party })   start, switch or stop (level 0 = off, up to 1)
@@ -606,6 +607,89 @@
     ];
   }
 
+  // A birthday party: a bouncy pop tune of our own, in C. A bright synth has the tune (a
+  // glockenspiel doubling it every other time round) over off-beat chord stabs, a bass bouncing on
+  // the beat and a light kick, clap and shaker; in party mode quicker, over the full beat. Balloons
+  // squeak and a party popper goes off now and then. (Happy Birthday to You itself, a short jingle
+  // on a music box, is the scenery's to play: see CUES.hbd.)
+  // A bar is 8 eighths; a chord a bar.
+  const PARTY = [
+    [72, 1], [76, 1], [79, 2], [76, 1], [72, 1], [74, 2],
+    [77, 2], [76, 1], [74, 1], [72, 2], [69, 2],
+    [71, 1], [74, 1], [79, 2], [77, 1], [76, 1], [74, 2],
+    [76, 3], [72, 1], [67, 2], [null, 2],
+    [69, 1], [72, 1], [76, 2], [74, 1], [72, 1], [71, 2],
+    [72, 2], [69, 1], [72, 1], [77, 2], [76, 2],
+    [74, 1], [76, 1], [74, 1], [72, 1], [71, 2], [67, 2],
+    [72, 6], [null, 2],
+    [81, 1], [79, 1], [77, 2], [76, 1], [77, 1], [81, 2],
+    [79, 2], [77, 1], [76, 1], [74, 2], [71, 2],
+    [76, 1], [79, 1], [83, 2], [79, 1], [76, 1], [71, 2],
+    [72, 2], [76, 1], [81, 1], [79, 2], [76, 2],
+    [77, 1], [76, 1], [74, 1], [72, 1], [74, 2], [77, 2],
+    [79, 3], [77, 1], [76, 2], [74, 2],
+    [72, 1], [74, 1], [76, 1], [79, 1], [84, 2], [79, 2],
+    [84, 4], [null, 4],
+  ];
+  const C_MAJ = [48, 60, 64, 67];
+  const F_MAJ = [41, 60, 65, 69];
+  const G_MAJ = [43, 59, 62, 67];
+  const A_MIN = [45, 60, 64, 69];
+  const E_MIN = [40, 59, 64, 67];
+  const PARTY_CHORDS = [C_MAJ, F_MAJ, G_MAJ, C_MAJ, A_MIN, F_MAJ, G_MAJ, C_MAJ, F_MAJ, G_MAJ, E_MIN, A_MIN, F_MAJ, G_MAJ, C_MAJ, C_MAJ];
+  // A bright synth lead: a square through a filter that closes as the note goes.
+  function synthLead(out, t, f, len, gain) {
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3200, t);
+    lp.frequency.exponentialRampToValueAtTime(900, t + Math.max(0.15, len));
+    lp.connect(out);
+    note(lp, t, { freq: f, len: Math.max(0.18, len * 0.9), gain, type: 'square', attack: 0.006 });
+    note(lp, t, { freq: f * 1.005, len: Math.max(0.18, len * 0.9), gain: gain * 0.5, type: 'sawtooth', attack: 0.006 });
+  }
+  // A glockenspiel (and the music box, for the birthday song): a bell, ringing on.
+  function glock(out, t, f, len, gain) {
+    note(out, t, { freq: f * 2, len: Math.max(0.5, len * 1.8), gain, type: 'sine', attack: 0.002 });
+    note(out, t, { freq: f * 5.4, len: 0.18, gain: gain * 0.25, type: 'sine', attack: 0.002 });
+  }
+  function birthdayTune(out) {
+    const bpm = party ? 124 : 104;
+    const eighth = 60 / bpm / 2;
+    let step = 0;
+    let at = 0;
+    let bar = 0;
+    let pass = 0;
+    let chord = C_MAJ;
+    return [
+      sequencer(bpm * 2, (t, n) => {
+        const k = n % 8;
+        if (k === 0) chord = PARTY_CHORDS[bar++ % PARTY_CHORDS.length];
+        // Chord stabs on the off-beats; the bass bounces root and octave on the beat.
+        if (k % 2 === 1) chord.slice(1).forEach((m) => note(out, t, { freq: hz(m), len: eighth * 0.7, gain: 0.012, type: 'square', attack: 0.004 }));
+        if (k % 2 === 0) note(out, t, { freq: hz(k % 4 ? chord[0] + 12 : chord[0]), len: eighth * 0.9, gain: 0.07, type: 'triangle', attack: 0.004 });
+        if (party) beat(out, t, n, 8, eighth, null, 0.03);
+        else {
+          if (k === 0 || k === 4) note(out, t, { freq: 110, to: 45, len: 0.18, gain: 0.08, type: 'sine', attack: 0.002 });
+          if (k === 2 || k === 6) hit(out, t, { type: 'bandpass', freq: 1600, q: 0.8, gain: 0.035, len: 0.12 });
+          hit(out, t, { freq: 7000, gain: k % 2 ? 0.008 : 0.014, len: 0.04 });
+        }
+        if (at === 0) {
+          const [m, len] = PARTY[step];
+          if (m) {
+            synthLead(out, t, hz(m), len * eighth, 0.018);
+            if (pass % 2 === 1) glock(out, t, hz(m), len * eighth, 0.016);
+          }
+          at = len;
+          step = (step + 1) % PARTY.length;
+          if (step === 0) pass += 1;
+        }
+        at -= 1;
+      }, { own: true }),
+      now(40, (t) => CUES.squeak(out, t)),
+      now(70, (t) => CUES.popper(out, t)),
+    ];
+  }
+
   // ---------- The rooms ----------
 
   // Birds singing in the vines or the garden: a few quick rising chirps.
@@ -843,6 +927,9 @@
     // Thanksgiving: the fire, and the harvest tune (in party mode quicker, over a beat). A turkey
     // gobbling out in the yard now and then.
     thanksgiving: (out) => harvest(out),
+    // A birthday: the party tune (in party mode quicker, over the full beat), balloons squeaking,
+    // a popper now and then.
+    birthday: (out) => birthdayTune(out),
     // Under the pergola in Tuscany: a mandolin serenade over a guitar, birds in the vines (crickets
     // and an owl once the sun's going down).
     vineyard: (out) => [
@@ -1402,6 +1489,67 @@
       f.frequency.value = 1000;
       f.connect(out);
       for (const at of [0, 0.24]) note(f, t + at, { freq: 300, to: 170, len: 0.15, gain: 0.09, type: 'sawtooth', attack: 0.006 });
+    },
+    // A balloon popping: a sharp crack and a soft thump.
+    burst(out, t) {
+      hit(out, t, { freq: 1400, gain: 0.32, len: 0.07, attack: 0.001 });
+      hit(out, t, { type: 'lowpass', freq: 300, gain: 0.25, len: 0.12, attack: 0.001 });
+    },
+    // A party popper: the snap, then the confetti's crackle.
+    popper(out, t) {
+      hit(out, t, { freq: 2200, gain: 0.26, len: 0.06, attack: 0.001 });
+      hit(out, t + 0.005, { type: 'bandpass', freq: 700, q: 1.5, gain: 0.12, len: 0.08, attack: 0.001 });
+      for (let k = 0; k < 10; k++) hit(out, t + 0.08 + k * 0.035 + Math.random() * 0.03, { type: 'bandpass', freq: 3500 + Math.random() * 3000, q: 3, gain: 0.025, len: 0.03, attack: 0.001 });
+    },
+    // A party blower: a buzzy reed, rising a little as it unrolls, with a wobble.
+    blower(out, t) {
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1100;
+      f.Q.value = 1.4;
+      f.connect(out);
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(330, t);
+      o.frequency.linearRampToValueAtTime(380, t + 0.12);
+      o.frequency.setValueAtTime(380, t + 0.6);
+      o.frequency.linearRampToValueAtTime(300, t + 0.75);
+      const lfo = ac.createOscillator();
+      lfo.frequency.value = 22;
+      const depth = ac.createGain();
+      depth.gain.value = 12;
+      lfo.connect(depth).connect(o.frequency);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.04);
+      g.gain.setValueAtTime(0.09, t + 0.62);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.78);
+      o.connect(g).connect(f);
+      for (const x of [o, lfo]) { x.start(t); x.stop(t + 0.8); }
+    },
+    // A balloon squeaking (someone twisting it).
+    squeak(out, t) {
+      for (const [at, f0] of [[0, 900], [0.16, 1150], [0.3, 1000]]) note(out, t + at, { freq: f0, to: f0 * 1.25, len: 0.12, gain: 0.025, type: 'square', attack: 0.01 });
+    },
+    // Blowing the candles out: a breath.
+    blowout(out, t) {
+      hit(out, t, { type: 'bandpass', freq: 900, q: 0.5, gain: 0.16, len: 0.7, attack: 0.12 });
+    },
+    // Happy Birthday to You (the tune's public domain), once through on a music box, the chords
+    // under it on a soft piano.
+    hbd(out, t) {
+      const SONG = [[67, 1.5], [67, 0.5], [69, 2], [67, 2], [72, 2], [71, 4], [67, 1.5], [67, 0.5], [69, 2], [67, 2], [74, 2], [72, 4],
+        [67, 1.5], [67, 0.5], [79, 2], [76, 2], [72, 2], [71, 2], [69, 2], [77, 1.5], [77, 0.5], [76, 2], [72, 2], [74, 2], [72, 6]];
+      const eighth = 0.27;
+      let at = 0;
+      for (const [m, len] of SONG) {
+        glock(out, t + at, hz(m), len * eighth, 0.05);
+        at += len * eighth;
+      }
+      // (A chord a bar of three beats, after the pick-up; eighths from the start.)
+      const [C, G7, F] = [[48, 55, 64], [43, 53, 59], [41, 57, 65]];
+      const bars = [[2, C], [8, G7], [14, G7], [20, C], [26, C], [32, F], [38, C], [42, G7], [44, C]];
+      for (const [e, chord] of bars) chord.forEach((m) => VOICES.piano(out, t + e * eighth, hz(m), 1.2, 0.02));
     },
     // The wishbone snapping.
     snap(out, t) {

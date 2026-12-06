@@ -1,5 +1,5 @@
 // Moving scenery for the room styles, on the TV only, behind everything on the screen: bats flying past at
-// Halloween, leaves falling at Thanksgiving, a disco ball dropping from the ceiling in the club, snow at Christmas, a tumbleweed in
+// Halloween, leaves falling at Thanksgiving, balloons and confetti at a birthday, a disco ball dropping from the ceiling in the club, snow at Christmas, a tumbleweed in
 // the saloon… One moment at a time with quiet in between, and off for people who ask their phone
 // for less motion.
 //
@@ -261,6 +261,8 @@
     christmas: { sil: NIGHT, rims: [{ x: -1, y: -0.45, c: '#ffa040' }, { x: 1, y: -0.5, c: '#b8d4ff', o: 0.7 }] },
     // Halloween: graveyard green from one side, pumpkin orange from the other.
     halloween: { sil: '#05030a', rims: [{ x: 1, y: -0.5, c: '#7cff9a' }, { x: -1, y: -0.4, c: '#ff8a1a' }] },
+    // Birthday: the party lights' pink from above on the left, the teal of the lights on the right.
+    birthday: { sil: NIGHT, rims: [{ x: -0.5, y: -0.9, c: '#ff7ac0' }, { x: 1, y: -0.35, c: '#5ef0d8', o: 0.8 }] },
     // Thanksgiving: the candles on the table from above, the sunset in the window from the side.
     thanksgiving: { sil: NIGHT, rims: [{ x: -0.3, y: -1, c: '#ffbe6a' }, { x: 1, y: -0.35, c: '#ff8a5a', o: 0.75 }] },
     // The Highlands pub: the peat fire, and the sky at the window (evening, rain, fog).
@@ -530,6 +532,9 @@
     viking: (h, c, a) => `<path d="M${h[0] - 9} ${h[1] - 9} Q${h[0] - 20} ${h[1] - 12} ${h[0] - 19} ${h[1] - 26} Q${h[0] - 14} ${h[1] - 17} ${h[0] - 7} ${h[1] - 15}Z M${h[0] + 9} ${h[1] - 9} Q${h[0] + 20} ${h[1] - 12} ${h[0] + 19} ${h[1] - 26} Q${h[0] + 14} ${h[1] - 17} ${h[0] + 7} ${h[1] - 15}Z" fill="${a || '#efe6cf'}" ${ink}/><path d="M${h[0] - 12} ${h[1] - 2} Q${h[0] - 12} ${h[1] - 16} ${h[0]} ${h[1] - 16} Q${h[0] + 12} ${h[1] - 16} ${h[0] + 12} ${h[1] - 2}Z" fill="${c}" ${ink}/><rect x="${h[0] - 12.5}" y="${h[1] - 5}" width="25" height="4" rx="1.5" fill="${shade(c, 0.3)}" ${ink}/>`,
   });
   Object.assign(HAT_COLOR, { headphones: '#2a2a34', feathercap: '#8a2a2a', laurel: '#5a8a2a', alpine: '#3a5a2a', viking: '#8a9098' });
+  // A party hat: a tall cone, tipped a little, a pompom on top (the birthday party).
+  HATS.party = (h, c, a) => `<path d="M${h[0] - 10} ${h[1] - 8} L${h[0] + 4} ${h[1] - 35} L${h[0] + 11} ${h[1] - 6}Z" fill="${c}" ${ink}/><circle cx="${h[0] + 4}" cy="${h[1] - 36}" r="3.6" fill="${a || '#fff6c8'}" ${ink}/>`;
+  HAT_COLOR.party = '#ff5fae';
   Object.assign(PROPS, {
     // A bottle with a sparkler in it (bottle service: the spark crackles, class fg-spark).
     sparkler: (c = '#1a3a2a') => `${PROPS.bottle(c)}<path d="M0 -17 V-27" stroke="#d8d8d8" stroke-width="1.4"/><g class="fg-spark"><path d="M0 -36 V-22 M-7 -29 H7 M-5 -34 L5 -24 M5 -34 L-5 -24" stroke="#fff6c0" stroke-width="1.3" stroke-linecap="round"/><circle cx="0" cy="-29" r="3" fill="#fffbe0"/></g>`,
@@ -2356,6 +2361,208 @@
     },
     update: tgWatch,
     moments: [tgStrut, tgGeese, tgGust, tgPie, tgDog, tgWish, () => tgToast(), tgVisitor, tgFootball],
+  };
+
+  // ---------- Birthday ----------
+  // The living room decked out for a party (see birthdayParty() in lib/roomArt.js). Always: the
+  // party lights twinkling, the cake's candles flickering, balloons bobbing over the presents,
+  // two guests in party hats (silhouettes): one at the end of the table, one behind the cake.
+  // And whose birthday it is (s.birthday, lib/birthday.js): their name piped on the cake, and the
+  // song for them when they're picked. Now and then: a balloon gets away and floats up; a party
+  // popper; a balloon pops; confetti; a guest blows a party blower; dancers in party hats; a
+  // present that's a puppy; the lights go disco; the song (Happy Birthday to You, a music box: in
+  // Ambience); and the big one, the lights going down, the cake coming in with the candles lit,
+  // everyone singing, the candles blown out, the lights back up. Any game: a sip slides a cupcake
+  // over, finishing a drink pops a popper, a win is confetti and the song for the winner.
+  const bdOn = () => current === 'birthday';
+  const BD_COLS = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d', '#4aa8ff'];
+  // A balloon on its string, 1em wide (its knot at the middle, the string hanging below).
+  const BD_BALLOON = (c, str = 60) => `<svg viewBox="-16 -20 32 ${22 + str}" width="1em" height="${+((22 + str) / 32).toFixed(3)}em" overflow="visible"><path d="M0 18 q-5 ${str * 0.3} 2 ${str * 0.55} q6 ${str * 0.25} -1 ${str * 0.45}" stroke="#e8dcf4" stroke-opacity="0.6" stroke-width="0.8" fill="none"/><path d="M0 16 l-2.6 3.4 h5.2Z" fill="${c}"/><ellipse cy="0" rx="15" ry="17.5" fill="${c}"/><ellipse cx="-5" cy="-7" rx="3.4" ry="5.6" transform="rotate(25 -5 -7)" fill="#fff" opacity="0.45"/></svg>`;
+  // Confetti: a little strip or dot, in colour.
+  const BD_BIT = (c) => (Math.random() < 0.6 ? `<svg viewBox="0 0 10 4" width="1em" height="0.4em"><rect width="10" height="4" rx="1" fill="${c}"/></svg>` : `<svg viewBox="0 0 6 6" width="0.6em" height="0.6em"><circle cx="3" cy="3" r="3" fill="${c}"/></svg>`);
+  // A party popper (a striped cone, pointing up and right) and its burst.
+  const BD_POPPER = `<svg viewBox="0 0 60 60" width="1em" height="1em"><path d="M6 56 L22 18 L42 38Z" fill="#ffd23f"/><path d="M10 47 L16 32 L27 43Z M15 36 L19 26 L33 35Z" fill="#ff5fae"/><ellipse cx="32" cy="28" rx="15" ry="5" transform="rotate(45 32 28)" fill="#9b6bff"/></svg>`;
+  // A cupcake (a sip slides one over).
+  const BD_CUPCAKE = '<svg viewBox="-26 -66 52 68" width="0.76em" height="1em"><path d="M-20 -26 L20 -26 L15 0 L-15 0Z" fill="#9b6bff"/><path d="M-24 -26 Q-26 -42 -10 -44 Q-6 -60 6 -54 Q22 -52 24 -36 Q28 -28 22 -26Z" fill="#fff0f6"/><circle cy="-58" r="6" fill="#e0203a"/><rect x="-10" y="-36" width="6" height="2.4" fill="#3ee0c6"/><rect x="8" y="-44" width="6" height="2.4" fill="#ffd23f"/></svg>';
+  // The guests, silhouettes in party hats: one at the left end of the table (her cup up now and
+  // then), one standing at the back behind the cake (cut round it), who blows the candles out.
+  const BD_CAKE_CUT = 'M988 834 V756 H1022 V708 H1048 V670 H1152 V708 H1178 V756 H1212 V834Z M1056 676 V636 H1144 V676Z';
+  const BD_GUEST_L = behindCounter('bd-cut-l', 120, 770, 300, { hair: 'ponytail', hat: 'party', build: 'slim', arms: ['down', [60, 70]], holding: 'redcup', propColor: '#3ee0c6', hooks: { armF: 'bd-raise' } });
+  const BD_GUEST_LOOK = { hair: 'curly', hat: 'party', build: 'regular', facing: 'front', arms: ['down', 'down'] };
+  const BD_GUEST_R = behindCounter('bd-cut-r', 1100, 690, 300, BD_GUEST_LOOK, BD_CAKE_CUT);
+  // Someone bringing the cake in, the candles lit.
+  const BD_CARRIER_LOOK = { hair: 'bob', hat: 'party', top: '#ff5fae', bottom: '#3a2a4a', bottomStyle: 'skirt', pose: 'carry', arms: ['carry', 'carry'], cls: 'fg-walk' };
+  const BD_CARRIER = (() => {
+    const [hx, hy] = figure.points(BD_CARRIER_LOOK).handF;
+    return `<svg viewBox="0 0 60 120" width="0.5em" height="1em" overflow="visible">${figureAt(30, 118, 120, BD_CARRIER_LOOK)}<g transform="translate(${n1(hx + 6)} ${n1(hy - 1)})"><rect x="-14" y="-12" width="28" height="12" rx="2" fill="#ff7ab8"/><rect x="-10" y="-21" width="20" height="9" rx="2" fill="#7ae8d8"/><path d="M-14 -11 h28 M-10 -20 h20" stroke="#fff6fb" stroke-width="2.4"/>${[-6, 0, 6].map((x) => `<rect x="${x - 0.8}" y="-27" width="1.6" height="6" fill="#fff"/><circle cx="${x}" cy="-30" r="5" fill="#ffd890" opacity="0.4"/><path d="M${x} -32.5 q2 3 0 5 q-2 -2 0 -5Z" fill="#ffe27a"/>`).join('')}</g></svg>`;
+  })();
+  const BD_CONGA = (k) => figure({ hair: ['short', 'long', 'curly', 'bun'][k % 4], hat: 'party', build: ['regular', 'slim', 'broad', 'slim'][k % 4], pose: 'walk', arms: ['upBack', 'up'] });
+  const BD_DOG = critter('dog', { color: '#c8945a' });
+  const BD_GIFT = '<svg viewBox="-30 -50 60 52" width="1em" height="0.87em" overflow="visible"><rect x="-24" y="-34" width="48" height="34" fill="#4aa8ff"/><rect x="-5" y="-34" width="10" height="34" fill="#ffd23f"/><g class="bd-lid"><rect x="-27" y="-42" width="54" height="10" fill="#4aa8ff"/><rect x="-5" y="-42" width="10" height="10" fill="#ffd23f"/><path d="M0 -42 q-14 -14 -18 -4 q4 6 18 4Z M0 -42 q14 -14 18 -4 q-4 6 -18 4Z" fill="#ffd23f"/></g></svg>';
+  const BD_BLOWER = '<svg viewBox="0 0 60 16" width="1em" height="0.27em" overflow="visible"><rect x="0" y="5" width="10" height="6" rx="2" fill="#f4f4f4"/><g class="bd-unroll"><path d="M10 8 H56" stroke="#ff5fae" stroke-width="7" stroke-linecap="round"/><path d="M10 6.5 H54" stroke="#fff" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 3"/></g></svg>';
+  // Where things are on the art (birthdayParty()).
+  const BD_CANDLES = [1064, 1082, 1100, 1118, 1136].map((x) => [x, 630]);
+  const BD_BULBS = Array.from({ length: 32 }, (_, i) => { const x = 25 + i * 50; return [x, 54 + 30 * Math.sin(((x % 200) / 200) * Math.PI)]; });
+  // Whose birthday it is (s.birthday), as the scene last saw it.
+  let bdWho = null;
+  // A line across the middle, in the party's font.
+  const bdSay = (html, life = 3000, top = '26vh') => inFront(html, { left: '0', right: '26vw', top }, life).classList.add('sc-oneeighty', 'ton', 'bd');
+  const bdConfetti = (secs = 4, every = 0.06) => shower(secs, every, () => drift(BD_BIT(pick(BD_COLS)), { from: [rand(0, 100), -4], to: [rand(-5, 105), 106], dur: rand(4, 7), size: rand(10, 18), spin: rand(-900, 900) }));
+  // The candles on the cake: lit (on top of everything behind the table, so they glow when the
+  // lights are down), or out (blown out: with a wisp of smoke).
+  function bdCandles(lit, smoke = false) {
+    layer?.querySelectorAll('.bd-flame').forEach((f) => { f.classList.toggle('out', !lit); if (lit) layer.appendChild(f); });
+    if (!smoke) return;
+    for (const [x, y] of BD_CANDLES) { const [vx, vy] = artAt(x, y - 6); drift('', { from: [vx, vy], to: [vx + rand(-1, 1.5), vy - rand(8, 14)], dur: 2.6, size: 10 }).classList.add('bd-smoke'); }
+  }
+  // A balloon gets away and floats up out of the top.
+  function bdFloat(pop = false) {
+    // (Up the left edge, or the gap between the table and the sidebar: not behind the table.)
+    const x = Math.random() < 0.6 ? rand(0.5, 5) : rand(64, 68);
+    const d = drift(`<i>${BD_BALLOON(pick(BD_COLS), 80)}</i>`, { from: [x, 104], to: [x + rand(-8, 12), -40], dur: pop ? 12 : 16, size: rand(46, 64) });
+    d.classList.add('bd-rise');
+    if (!pop) return cue('squeak', 400);
+    // (Up into the party lights: POP.)
+    later(() => {
+      if (!d.isConnected) return;
+      const r = d.getBoundingClientRect();
+      const [bx, by] = [((r.left + r.width / 2) / innerWidth) * 100, ((r.top + r.width * 0.5) / innerHeight) * 100];
+      d.remove();
+      cue('burst');
+      burst([BD_BIT(d.querySelector('ellipse')?.getAttribute('fill') || '#ff5fae')], { x: bx, y: by, n: 12, spread: 6, size: [12, 18], rise: [-8, -2], fall: [10, 30] });
+      inFront('<b>POP!</b>', { left: `${Math.max(2, bx - 6)}vw`, top: `${Math.max(4, by - 8)}vh` }, 1600).classList.add('sc-bang', 'bd-pop');
+    }, 5200);
+  }
+  // A party popper goes off from the left edge.
+  function bdPopper(x = rand(2, 6), size = 0.12 * innerHeight) {
+    popup(BD_POPPER, { x, bottom: 2, size, life: 3200 });
+    later(() => {
+      cue('popper');
+      burst(BD_COLS.map(BD_BIT), { x: x + 4, y: 70, n: 30, spread: 18, size: [12, 20], rise: [-50, -26], fall: [10, 40] });
+    }, 900);
+  }
+  // A guest blows a party blower: it unrolls, toots, rolls back up.
+  function bdBlower() {
+    const look = { hair: 'ponytail', hat: 'party', build: 'slim', arms: ['down', [60, 70]], holding: 'redcup' };
+    const [mx, my] = figure.points(look).mouth;
+    const h = 300;
+    const feet = 770 + ((118 - 51) * h) / 120;
+    const [ax, ay] = [120 - (30 * h) / 120 + (mx * h) / 120, feet - (118 * h) / 120 + (my * h) / 120];
+    // (Its mouthpiece at her mouth: a touch above where the kit says, the head being tipped up.)
+    hwPut(BD_BLOWER, [ax - 2, ay - 26, 80, 22], ['bd-blower'], 2600, { fontSize: `${hwPx(80).toFixed(1)}px` });
+    cue('blower', 150);
+    cue('blower', 1250);
+  }
+  // A line of dancers in party hats, hands in the air, across the floor.
+  function bdConga() {
+    const right = Math.random() < 0.5;
+    const vh = 22;
+    const w = ((vh / 100) * innerHeight * 0.5) / innerWidth * 100;
+    for (let k = 0; k < 4; k++) later(() => drift(BD_CONGA(k), { from: [right ? -w - 2 : 102, 100 - vh - 1], to: [right ? 104 : -w - 4, 100 - vh - 1], dur: 12, size: (vh / 100) * innerHeight }).classList.add('sc-walker', 'bd-conga', 'blk', right ? 'sc-face-r' : 'sc-face-l'), k * 700);
+    cue('cheer', 600);
+  }
+  // A present on the floor wobbles, the lid flies off, and it's a puppy.
+  function bdGift() {
+    const size = 0.14 * innerHeight;
+    el(BD_GIFT, { left: '3vw', bottom: '1vh', fontSize: `${size.toFixed(0)}px` }, 5600).classList.add('bd-gift');
+    later(() => { cue('pop'); popup(BD_DOG, { x: 3.4, bottom: 6, size: size * 0.9, life: 3800 }); cue('woof', 400); bdSay('<b>Surprise!</b>', 2400, '30vh'); }, 1500);
+  }
+  // The lights go disco a moment: spots of colour wander the walls.
+  function bdDisco() {
+    for (let i = 0; i < 14; i++) el('', { left: `${rand(4, 96)}vw`, top: `${rand(8, 92)}vh`, color: pick(BD_COLS), background: 'currentColor', animation: `sc-spot ${rand(3, 6)}s ease-in-out infinite alternate, sc-fade-out 1s 9s forwards`, '--sx': `${rand(-30, 30)}vw`, '--sy': `${rand(-25, 25)}vh` }, 10200).classList.add('sc-spot', 'bd-spot');
+    cue('airhorn', 300);
+  }
+  // The birthday song (the music box: CUES.hbd), notes rising, the words for whoever it's for.
+  function bdSong(name = bdWho) {
+    cue('hbd');
+    notes(30, 40, '#ff9ad0', 12);
+    const lines = ['Happy birthday to you', 'Happy birthday to you', `Happy birthday, dear ${name ? esc(name) : 'someone'}`, 'Happy birthday to you!'];
+    lines.forEach((l, i) => later(() => bdSay(`<b class="bd-sing">🎶 ${l}</b>`, 3300, '24vh'), 400 + i * 3400));
+  }
+  // The big one: the lights go down, the cake comes in, everyone sings, the candles are blown out
+  // (by whoever's behind the cake), and the lights come back up.
+  function bdCake() {
+    const dim = el('', {}, 22000);
+    dim.classList.add('bd-dim');
+    requestAnimationFrame(() => dim.classList.add('on'));
+    bdCandles(false);
+    later(() => {
+      const vh = 26;
+      const w = ((vh / 100) * innerHeight * 0.5) / innerWidth * 100;
+      const [cx] = artAt(1100, 0);
+      const d = drift(BD_CARRIER, { from: [-w - 2, 100 - vh - 1], to: [Math.max(10, cx - w * 1.2), 100 - vh - 1], dur: 5, size: (vh / 100) * innerHeight });
+      d.classList.add('sc-walker', 'bd-carrier', 'blk', 'sc-face-r');
+      later(() => { d.classList.add('gone'); bdCandles(true); }, 5000);
+    }, 1200);
+    later(() => bdSong(), 4200);
+    // (The song's done: a breath, and out they go.)
+    later(() => {
+      layer?.querySelector('.bd-guest-r')?.classList.add('blowing');
+      cue('blowout');
+      later(() => bdCandles(false, true), 500);
+    }, 18000);
+    later(() => {
+      dim.classList.remove('on');
+      cue('cheer');
+      bdSay(`<b>Make a wish${bdWho ? `, ${esc(bdWho)}` : ''}!</b>`, 3000);
+      bdConfetti(3);
+      layer?.querySelector('.bd-guest-r')?.classList.remove('blowing');
+    }, 19200);
+    later(() => bdCandles(true), 26000);
+  }
+  // A toast: the guest's cup up, "Cheers!".
+  function bdCheers(name = '') {
+    layer?.querySelectorAll('.bd-guest-l').forEach((d) => { d.classList.remove('toasting'); void d.offsetWidth; d.classList.add('toasting'); });
+    cue('clink', 900);
+    later(() => bdSay(`<b>Cheers${name ? `, ${esc(name)}` : ''}!</b>`, 2600), 700);
+  }
+  const bdWatch = vvWatch({
+    finish: (p) => {
+      bdPopper(2, 0.16 * innerHeight);
+      later(() => bdSay(`<b>Bottoms up!</b><small>${esc(p.name)}, finish your drink</small>`, 3200, '24vh'), 900);
+    },
+    sip: () => { slide(BD_CUPCAKE, { y: 88, size: 50 }); cue('slide', 200); },
+    over: (s) => {
+      const w = s?.game?.winnerId ?? s?.game?.winner;
+      const p = (s?.players || []).find((x) => x.id === w);
+      const theirs = p && s?.birthday?.id === p.id;
+      cue('popper');
+      bdConfetti(5, 0.04);
+      later(() => bdSay(theirs ? `<b>A birthday win!</b><small>Happy Birthday, ${esc(p.name)}!</small>` : `<b>${p ? `${esc(p.name)} wins!` : 'Party on!'}</b>${p ? '<small>Have some cake 🎂</small>' : ''}`, 3800, '24vh'), 600);
+      cue('cheer', 700);
+      if (theirs) later(() => bdSong(p.name), 4000);
+    },
+  });
+  SCENES.birthday = {
+    decor() {
+      bdWatch.reset();
+      bdWho = null;
+      if (!bdOn()) return;
+      // The party lights twinkling, in their colours.
+      BD_BULBS.forEach(([x, y], i) => { const [vx, vy] = artAt(x, y + 10); el('', { left: `${vx}vw`, top: `${vy}vh`, '--c': ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d', '#4aa8ff', '#ff4d6d'][i % 7], animationDelay: `-${rand(0, 3).toFixed(2)}s`, animationDuration: `${rand(0.9, 2.2).toFixed(2)}s` }).classList.add('fh-twinkle', 'bd-bulb'); });
+      // Balloons bobbing over the presents on the left (where the art leaves room for them).
+      [[60, 250, 64, 0], [130, 215, 58, 1], [30, 330, 56, 2]].forEach(([x, y, w, k]) => hwPut(`<i>${BD_BALLOON(BD_COLS[(k + 3) % BD_COLS.length], 170 + k * 20)}</i>`, [x - w / 2, y - w * 0.6, w, w], ['bd-bob'], 0, { fontSize: `${hwPx(w).toFixed(1)}px`, animationDelay: `-${(k * 1.3).toFixed(1)}s` }));
+      // The guests.
+      hwPut(BD_GUEST_L.svg, [BD_GUEST_L.x0, BD_GUEST_L.y0, BD_GUEST_L.w, BD_GUEST_L.ht], ['bd-guest-l', 'blk'], 0, { fontSize: `${hwPx(BD_GUEST_L.w).toFixed(1)}px` });
+      hwPut(BD_GUEST_R.svg, [BD_GUEST_R.x0, BD_GUEST_R.y0, BD_GUEST_R.w, BD_GUEST_R.ht], ['bd-guest-r', 'blk'], 0, { fontSize: `${hwPx(BD_GUEST_R.w).toFixed(1)}px` });
+      // The candles' flames (they go out, and come back), glowing.
+      BD_CANDLES.forEach(([x, y]) => { const [vx, vy] = artAt(x, y); el('<i></i>', { left: `${vx}vw`, top: `${vy}vh`, '--s': (hwPx(1) * 0.5).toFixed(3), animationDelay: `-${rand(0, 1).toFixed(2)}s` }).classList.add('bd-flame'); });
+      // The name on the cake (see update).
+      hwPut('<b></b>', [1000, 770, 200, 40], ['bd-plaque'], 0, { fontSize: `${hwPx(24).toFixed(1)}px` });
+    },
+    update(s) {
+      bdWatch(s);
+      const who = s?.birthday?.name || null;
+      const plaque = layer?.querySelector('.bd-plaque');
+      if (plaque) {
+        plaque.classList.toggle('on', !!who);
+        plaque.firstElementChild.textContent = who || '';
+      }
+      // Someone's just been picked: the song for them. (In the lobby, the TV already says so.)
+      if (who && who !== bdWho && bdOn()) later(() => { if (s.phase !== 'lobby') bdSay(`<b>Happy Birthday, ${esc(who)}!</b>`, 3400); bdConfetti(3); cue('popper'); later(() => bdSong(who), 3000); }, 600);
+      bdWho = who;
+    },
+    moments: [() => bdFloat(false), () => bdFloat(true), () => bdPopper(), () => bdConfetti(5), bdBlower, bdConga, bdGift, bdDisco, () => bdSong(), bdCake, () => bdCheers(bdWho || '')],
   };
 
   // (The drawn madame, peacock, cyclist and balloon take over from the emoji ones.)

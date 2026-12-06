@@ -250,7 +250,7 @@
       circ(c, 0, -s * 0.48, s * 0.24, k);
       poly(c, [-s * 0.45, s * 0.42, -s * 0.38, -s * 0.12, -s * 0.15, -s * 0.22, s * 0.15, -s * 0.22, s * 0.38, -s * 0.12, s * 0.45, s * 0.42], k);
       // a hat for the room
-      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'santa', thanksgiving: 'buckle', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
+      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'santa', thanksgiving: 'buckle', birthday: 'party', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
       if (hat === 'cowboy') { ell(c, 0, -s * 0.68, s * 0.42, s * 0.08, k); rr(c, -s * 0.2, -s * 0.9, s * 0.4, s * 0.24, 6, k); }
       if (hat === 'tricorn') poly(c, [-s * 0.4, -s * 0.62, 0, -s * 0.95, s * 0.4, -s * 0.62], k);
       if (hat === 'crown') poly(c, [-s * 0.22, -s * 0.66, -s * 0.24, -s * 0.92, -s * 0.1, -s * 0.78, 0, -s * 0.95, s * 0.1, -s * 0.78, s * 0.24, -s * 0.92, s * 0.22, -s * 0.66], '#d4af37');
@@ -258,6 +258,8 @@
       if (hat === 'helmet') { c.beginPath(); c.arc(0, -s * 0.48, s * 0.34, 0, Math.PI * 2); outline(c, s * 0.08, '#9ab'); }
       if (hat === 'flower') circ(c, s * 0.2, -s * 0.66, s * 0.1, '#ff5a8a');
       if (hat === 'topper') { ell(c, 0, -s * 0.68, s * 0.32, s * 0.06, k); rr(c, -s * 0.18, -s * 1.0, s * 0.36, s * 0.34, 3, k); }
+      // A party hat, a pompom on top (the birthday party's).
+      if (hat === 'party') { poly(c, [-s * 0.2, -s * 0.66, s * 0.06, -s * 1.12, s * 0.24, -s * 0.64], '#ff5fae'); poly(c, [-s * 0.1, -s * 0.82, s * 0.13, -s * 0.84, s * 0.16, -s * 0.76, -s * 0.13, -s * 0.74], '#ffd23f'); circ(c, s * 0.06, -s * 1.14, s * 0.08, '#fff6c8'); }
       // A tall-crowned hat with a band and a buckle (the harvest fair's).
       if (hat === 'buckle') { ell(c, 0, -s * 0.68, s * 0.42, s * 0.07, k); poly(c, [-s * 0.22, -s * 0.68, -s * 0.17, -s * 1.02, s * 0.17, -s * 1.02, s * 0.22, -s * 0.68], k); rr(c, -s * 0.2, -s * 0.8, s * 0.4, s * 0.08, 1, '#3a2a1a'); rr(c, -s * 0.06, -s * 0.82, s * 0.12, s * 0.12, 1, '#d8b040'); rr(c, -s * 0.03, -s * 0.79, s * 0.06, s * 0.06, 1, k); }
       if (hat === 'fedora') { ell(c, 0, -s * 0.68, s * 0.36, s * 0.07, k); rr(c, -s * 0.2, -s * 0.86, s * 0.4, s * 0.2, 6, k); }
@@ -564,6 +566,44 @@
       rr(c, s * 0.14, -s * 1.0, s * 0.1, s * 0.2, 2, '#5a4a22');
       ell(c, -s * 0.3, s * 0.2, s * 0.08, s * 0.2, 'rgba(255,255,255,0.3)');
     },
+    // The birthday party: a balloon on its string (pink, a shine on it).
+    balloon(c, s) {
+      c.beginPath(); c.moveTo(0, s * 0.95); c.quadraticCurveTo(-s * 0.2, s * 1.2, s * 0.05, s * 1.45); c.lineWidth = s * 0.04; c.strokeStyle = 'rgba(255,255,255,0.75)'; c.stroke();
+      poly(c, [0, s * 0.8, -s * 0.12, s * 0.98, s * 0.12, s * 0.98], '#e0408a');
+      ell(c, 0, 0, s * 0.72, s * 0.86, '#ff5fae');
+      ell(c, s * 0.2, s * 0.08, s * 0.4, s * 0.62, 'rgba(160,20,80,0.22)');
+      ell(c, -s * 0.28, -s * 0.38, s * 0.12, s * 0.22, 'rgba(255,255,255,0.6)', -0.5);
+    },
+    // A present: teal paper with dots, a yellow ribbon and bow.
+    gift(c, s) {
+      rr(c, -s * 0.78, -s * 0.5, s * 1.56, s * 1.3, 4, '#3ee0c6');
+      for (let i = 0; i < 9; i++) circ(c, -s * 0.55 + (i % 3) * s * 0.52, -s * 0.25 + Math.floor(i / 3) * s * 0.4, s * 0.06, 'rgba(255,255,255,0.6)');
+      rr(c, -s * 0.86, -s * 0.66, s * 1.72, s * 0.28, 3, '#2cc0a8');
+      rr(c, -s * 0.13, -s * 0.66, s * 0.26, s * 1.46, 0, '#ffd23f');
+      ell(c, -s * 0.3, -s * 0.8, s * 0.32, s * 0.16, '#ffd23f', -0.45); ell(c, s * 0.3, -s * 0.8, s * 0.32, s * 0.16, '#ffd23f', 0.45); circ(c, 0, -s * 0.72, s * 0.12, '#f0b820');
+    },
+    // A donkey piñata, side on, striped in bright frills, on its string.
+    pinata(c, s) {
+      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = s * 0.04; c.beginPath(); c.moveTo(-s * 0.1, -s * 0.45); c.lineTo(-s * 0.1, -s * 1.3); c.stroke();
+      const cols = ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'];
+      for (const x of [-0.55, -0.25, 0.25, 0.5]) rr(c, s * x - s * 0.09, s * 0.2, s * 0.18, s * 0.6, 2, cols[(x * 4 + 3) % 5 | 0]);
+      rr(c, -s * 0.8, -s * 0.45, s * 1.45, s * 0.8, s * 0.3, '#ffd23f');
+      for (let i = 0; i < 5; i++) rr(c, -s * 0.8, -s * 0.45 + i * s * 0.16, s * 1.45, s * 0.1, 2, cols[i]);
+      rr(c, s * 0.45, -s * 0.95, s * 0.32, s * 0.7, s * 0.12, '#ff5fae');
+      ell(c, s * 0.78, -s * 0.72, s * 0.3, s * 0.22, '#9b6bff');
+      poly(c, [s * 0.5, -s * 0.95, s * 0.46, -s * 1.3, s * 0.6, -s * 0.98], '#3ee0c6'); poly(c, [s * 0.62, -s * 0.95, s * 0.7, -s * 1.3, s * 0.74, -s * 0.94], '#ff8a3d');
+      circ(c, s * 0.68, -s * 0.8, s * 0.06, '#1a1010');
+      for (let i = 0; i < 4; i++) poly(c, [-s * 0.8, -s * 0.1 + i * s * 0.06, -s * 1.05, s * 0.05 + i * s * 0.1, -s * 0.8, s * 0.02 + i * s * 0.06], cols[i]);
+    },
+    // A party hat, striped, its pompom up.
+    partyHat(c, s) {
+      poly(c, [-s * 0.6, s * 0.75, 0, -s * 0.85, s * 0.6, s * 0.75], '#9b6bff');
+      c.save(); c.beginPath(); c.moveTo(-s * 0.6, s * 0.75); c.lineTo(0, -s * 0.85); c.lineTo(s * 0.6, s * 0.75); c.closePath(); c.clip();
+      for (let i = -3; i < 6; i++) poly(c, [-s, s * (0.1 + i * 0.32), s, s * (-0.2 + i * 0.32), s, s * (-0.06 + i * 0.32), -s, s * (0.24 + i * 0.32)], i % 2 ? '#ffd23f' : '#ff5fae');
+      c.restore();
+      ell(c, 0, s * 0.75, s * 0.62, s * 0.14, '#3ee0c6');
+      circ(c, 0, -s * 0.9, s * 0.18, '#fff6c8'); circ(c, -s * 0.05, -s * 0.95, s * 0.06, '#fff');
+    },
     duck(c, s, set, t) { mallard(c, s, Math.sin(t * 13) * 0.9 - 0.2); },
     duckSwim(c, s) { mallard(c, s, 0.15); c.fillStyle = 'rgba(180,210,230,0.5)'; c.fillRect(-s, s * 0.32, s * 2, s * 0.2); },
     goldDuck(c, s, set, t) { mallard(c, s, Math.sin(t * 15) * 0.9 - 0.2, true); },
@@ -584,9 +624,9 @@
   // Kinds with writing on (never drawn mirrored).
   const NOFLIP = new Set(['bystander', 'cat', 'swan', 'sign', 'chip', 'ketchup']);
   // Kinds that spin as they go.
-  const SPIN = { bullseye: 1.4, asteroid: 0.8, record: 3, hubcap: 2.5, chip: 2, disco: 1, clay: 0, buoy: 0.6, shield: 0.8, bauble: 0.4, pumpkin: 0.3 };
+  const SPIN = { bullseye: 1.4, asteroid: 0.8, record: 3, hubcap: 2.5, chip: 2, disco: 1, clay: 0, buoy: 0.6, shield: 0.8, bauble: 0.4, pumpkin: 0.3, pinata: 0.5 };
   // Hit colours (the bits that fly off).
-  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'] };
+  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'], balloon: ['#ff5fae', '#ff8ac0', '#fff'], gift: ['#3ee0c6', '#ffd23f', '#fff'], pinata: ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'], partyHat: ['#9b6bff', '#ffd23f', '#ff5fae'] };
 
   const sprites = new Map();
   let spriteSet = '';
@@ -786,6 +826,26 @@
       rr(c, 494, 400, 56, 200, 0, '#a8a4b4'); ell(c, 522, 400, 28, 22, '#6a6a7a');
       for (const [x, y, rad] of [[760, 640, 40], [880, 660, 46], [1300, 640, 38], [1440, 660, 44]]) { ell(c, x, y, rad * 1.1, rad * 0.85, '#d8a448'); ell(c, x - rad * 0.5, y, rad * 0.4, rad * 0.8, '#e8c068'); }
     },
+    // The birthday party: the living room wall at night, plum with confetti dots, HAPPY BIRTHDAY
+    // on pennants, balloons up by the ceiling, a doorway with the kitchen light on.
+    birthday(c, P, r) {
+      sky(c, ['#1c1033', '#2a1648', '#3a2060']);
+      for (let i = 0; i < 160; i++) { const k = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff'][i % 4]; c.globalAlpha = 0.35; rr(c, r() * W, r() * H * 0.8, 8, 3, 1, k); c.globalAlpha = 1; }
+      // (The doorway: the kitchen's warm light, a lamp hanging in it.)
+      const glow = c.createLinearGradient(0, 300, 0, 700); glow.addColorStop(0, '#f8c890'); glow.addColorStop(1, '#a8604a');
+      rr(c, 630, 290, 340, 420, 0, '#4a2a6a'); rr(c, 652, 312, 296, 398, 0, glow); circ(c, 800, 400, 90, 'rgba(255,240,200,0.35)');
+      c.strokeStyle = '#3a2420'; c.lineWidth = 3; c.beginPath(); c.moveTo(800, 312); c.lineTo(800, 360); c.stroke(); poly(c, [770, 384, 800, 360, 830, 384], '#3a2420');
+      rr(c, 652, 560, 296, 150, 0, 'rgba(90,40,40,0.35)');
+      c.strokeStyle = '#e8dcf4'; c.lineWidth = 2; c.beginPath(); c.moveTo(260, 140); c.quadraticCurveTo(800, 240, 1340, 140); c.stroke();
+      'HAPPY BIRTHDAY'.split('').forEach((ch, i) => {
+        if (ch === ' ') return;
+        const x = 300 + i * 77; const t = (x - 260) / 1080; const y = 140 + 4 * 50 * t * (1 - t);
+        poly(c, [x - 30, y, x + 30, y, x, y + 64], ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff'][i % 4]);
+        c.fillStyle = i % 4 === 2 ? '#3a1050' : '#fff'; c.font = '900 30px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, x, y + 22);
+      });
+      for (const [x, y, k] of [[200, 240, '#ff5fae'], [150, 300, '#3ee0c6'], [250, 320, '#ffd23f'], [1400, 240, '#9b6bff'], [1450, 300, '#ff8a3d'], [1350, 320, '#4aa8ff']]) { ell(c, x, y, 34, 40, k); ell(c, x - 11, y - 14, 7, 12, 'rgba(255,255,255,0.45)'); }
+      c.fillStyle = '#3a2238'; c.fillRect(0, 700, W, H - 700);
+    },
     stpatricks(c, P, r) {
       sky(c, ['#8ab4d8', '#d8e8f0']); cloud(c, 400, 160, 50, 'rgba(240,244,250,0.95)'); cloud(c, 1100, 120, 40, 'rgba(240,244,250,0.95)');
       hills(c, 420, 50, 0.003, '#5a8a4a'); hills(c, 520, 40, 0.005, '#4a7a3a', 1); hills(c, 620, 30, 0.007, '#3a6a2e', 3);
@@ -822,6 +882,7 @@
     christmas: { top: 'garland', rail: 'snow', side: 'pine', counter: 'snow', decor: ['🧦', '🔔', '⭐', '🧦'], c: { top: '#1a5a2a', rail: ['#cfdcf4', '#ffffff'], side: '#1a4a2a', counter: '#a3222b', garland: ['#1a5a2a', '#2a7a3a'] } },
     halloween: { top: 'cobweb', rail: 'fence', side: 'deadtree', counter: 'coffin', decor: ['🕯️', '💀', '🕸️', '🕯️'], c: { top: '#1a1020', rail: ['#120a14', '#2a1a30'], side: '#120a14', counter: '#2a1a1a' } },
     thanksgiving: { top: 'harvest', rail: 'hay', side: 'cornstalk', counter: 'crates', decor: ['🌽', '🍁', '🥧', '🍁'], c: { top: '#b8925a', rail: ['#c8a050', '#e8c878'], side: '#2a160c', counter: '#8a5a2e' } },
+    birthday: { top: 'party', rail: 'brass', side: 'balloons', counter: 'gifts', decor: ['🎈', '🎁', '🎂', '🎈'], c: { top: '#ff5fae', rail: ['#c8327e', '#ff9ad0'], side: '#2a1648', counter: '#e0408a' } },
     stpatricks: { top: 'beam', rail: 'shelf', side: 'post', counter: 'wood', decor: ['🍀', '🥃', '🪕', '🍀'], c: { top: '#4a2e17', rail: ['#4a2e17', '#6a4428'], side: '#4a2e17', counter: '#5a3a1e' } },
   };
   const boothOf = (set) => BOOTHS[set] || BOOTHS.classic;
@@ -916,6 +977,16 @@
         for (let x = 50; x < W; x += 100) { const y = 76; circ(c, x, y, 14, 'rgba(255,210,130,0.3)'); circ(c, x, y, 7, '#ffe6a8'); }
         break;
       }
+      case 'party': {
+        // Crepe streamers swagged across in pink and teal, party lights in every colour, curls
+        // hanging between.
+        c.fillStyle = '#1c1033'; c.fillRect(0, 0, W, 30);
+        swag(34, 46, '#ff5fae', 12); swag(42, 40, '#3ee0c6', 10);
+        const cols = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d', '#4aa8ff'];
+        for (let x = 25, i = 0; x < W; x += 50, i++) { const y = 30 + Math.abs(Math.sin((x / 200) * Math.PI)) * 30; circ(c, x, y + 8, 14, 'rgba(255,240,200,0.25)'); ell(c, x, y + 8, 6, 9, cols[i % cols.length]); }
+        for (let x = 100; x < W; x += 200) { c.beginPath(); c.moveTo(x, 30); for (let k = 0; k < 6; k++) c.quadraticCurveTo(x + (k % 2 ? -12 : 12), 42 + k * 16, x, 50 + k * 16); c.lineWidth = 4; c.strokeStyle = cols[(x / 200) % cols.length | 0]; c.stroke(); }
+        break;
+      }
       case 'pennants':
         for (let x = 0; x < W; x += 50) circ(c, x + 25, 20 + Math.sin(x / 120) * 8, 6, ['#ffd23f', '#ff6ab4', '#7dff9e'][(x / 50) % 3 | 0]);
         for (const [x, k] of [[200, '#d62828'], [520, '#2a6fdb'], [1080, '#2b9a5a'], [1400, '#ffd23f']]) { poly(c, [x - 80, 40, x + 90, 70, x - 80, 100], k); c.fillStyle = '#fff'; c.font = '900 26px system-ui'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('ΒΩΩΛ', x - 70, 70); }
@@ -974,6 +1045,11 @@
           c.strokeStyle = '#7a5a2a'; c.lineWidth = 6; c.beginPath(); c.moveTo(x + 6, 520); c.lineTo(x + SIDE - 6, 528); c.stroke();
           for (const [dy, col2] of [[0, '#a8321e'], [16, '#d8a030']]) ell(c, x + SIDE / 2 + (dy ? 10 : -10), 560 + dy, 9, 24, col2);
           break;
+        case 'balloons':
+          // A column of balloons up each side, ribbons trailing.
+          c.fillRect(x, 0, SIDE, H);
+          for (let y = 120, k = 0; y < SHELF * H - 40; y += 58, k++) for (const dx of [-0.22, 0.22]) { const bx = x + SIDE / 2 + dx * SIDE + (k % 2 ? 6 : -6); ell(c, bx, y, 22, 26, ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'][(k * 2 + (dx > 0)) % 5]); ell(c, bx - 7, y - 9, 5, 8, 'rgba(255,255,255,0.4)'); }
+          break;
         case 'deadtree':
           c.fillStyle = '#0d0812'; c.fillRect(x, 0, SIDE, H); bareTree(c, x + SIDE / 2, H, 760, '#1e1426');
           break;
@@ -1024,6 +1100,11 @@
       case 'crates':
         for (let x = 0; x < W; x += 200) { c.strokeStyle = 'rgba(40,20,8,0.55)'; c.lineWidth = 3; c.strokeRect(x + 4, top + 6, 192, H - top - 6); for (const y of [top + 26, top + 52, top + 78]) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x + 4, y, 192, 3); } }
         for (const [x, rad, k] of [[150, 26, '#e8741e'], [420, 18, '#f4ecd8'], [700, 30, '#f08a2a'], [1000, 20, '#d8541e'], [1260, 28, '#e8741e'], [1480, 18, '#e8c040']]) { for (const dx of [-0.5, 0.5, 0]) ell(c, x + rad * dx, top - rad * 0.7, rad * 0.62, rad * 0.75, k); rr(c, x - 3, top - rad * 1.5, 6, 10, 2, '#5a4a22'); }
+        break;
+      case 'gifts':
+        // Polka dots on the counter's cloth, presents stacked on it.
+        for (let x = 20; x < W; x += 60) for (const y of [top + 24, top + 64]) circ(c, x + (y > top + 40 ? 30 : 0), y, 7, y > top + 40 ? 'rgba(255,210,63,0.8)' : 'rgba(255,255,255,0.7)');
+        for (const [x, w, h, k, rib] of [[160, 70, 50, '#4aa8ff', '#ffd23f'], [230, 46, 34, '#ffd23f', '#ff5fae'], [700, 60, 44, '#9b6bff', '#3ee0c6'], [1180, 80, 56, '#3ee0c6', '#ff5fae'], [1260, 50, 36, '#ff8a3d', '#fff']]) { rr(c, x - w / 2, top - h, w, h, 3, k); rr(c, x - 5, top - h, 10, h, 0, rib); ell(c, x - 10, top - h - 4, 10, 6, rib, -0.4); ell(c, x + 10, top - h - 4, 10, 6, rib, 0.4); }
         break;
       case 'coffin':
         for (let x = 120; x < W; x += 300) { rr(c, x, top - 30, 12, 34, 3, '#e8e0d0'); circ(c, x + 6, top - 36, 6, '#ffb040'); circ(c, x + 6, top - 36, 22, 'rgba(255,170,60,0.25)'); }
@@ -1246,10 +1327,11 @@
     candyPopgun: { mag: 5, name: 'Candy-Cane Popgun', finish: '#f4f4f4', accent: '#c8302f', snd: { n: 2200, len: 0.05, tone: 900, to: 500, ng: 0.3, tg: 0.18, type: 'sine', bell: true } },
     pumpkinBlaster: { mag: 3, name: 'Pumpkin Blaster', finish: '#ff7a1a', accent: '#2a1a35', snd: { n: 500, len: 0.18, tone: 90, to: 45, ng: 0.5, tg: 0.22, type: 'triangle' } },
     cranberryBuss: { mag: 2, name: 'Cranberry Blunderbuss', finish: '#9a1428', accent: '#c9a24a', snd: { n: 650, len: 0.16, tone: 170, to: 75, ng: 0.55, tg: 0.2, type: 'triangle', gobble: true } },
+    confettiCannon: { mag: 4, name: 'Confetti Cannon', finish: '#ff5fae', accent: '#ffd23f', snd: { n: 1800, len: 0.12, tone: 260, to: 110, ng: 0.42, tg: 0.16, type: 'sine', confetti: true } },
     stalkingRifle: { mag: 4, name: 'Stalking Rifle', finish: '#5a3e26', accent: '#3a3f47', snd: { n: 1000, len: 0.13, tone: 130, to: 65, ng: 0.6, tg: 0.2 } },
     sideBySide: { mag: 2, name: 'Side-by-Side Shotgun', finish: '#5a3e26', accent: '#9aa0a6', snd: { n: 650, len: 0.2, tone: 100, to: 50, ng: 0.65, tg: 0.22 } },
   };
-  const HOUSE = { classic: 'corkRifle', dive: 'tapPistol', tavern: 'musket', club: 'neonLaser', castle: 'crossbow', jazz: 'trumpetBuss', diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock', beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun', chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', stpatricks: 'stalkingRifle' };
+  const HOUSE = { classic: 'corkRifle', dive: 'tapPistol', tavern: 'musket', club: 'neonLaser', castle: 'crossbow', jazz: 'trumpetBuss', diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock', beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun', chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', birthday: 'confettiCannon', stpatricks: 'stalkingRifle' };
   const FINISHES = ['#3a3f47', '#23324a', '#c9a24a', '#c8ccd2', '#e3b23c', '#8a5a2e', '#c8302f', '#5ad8a6', '#ff6ab4', '#f4f4f4', '#1e1e22', '#7a4ad8', '#2a8af0', '#ff8a1f'];
   // Classic reticles. Each is drawn about its aim point (0, 0) (the chevron's is its tip), as
   // layers of SVG paths: [path, line weight (× the thin or bold line), filled?]. The same drawing
@@ -1514,6 +1596,18 @@
       ${[118, 150, 182].map((x) => K.band(x, 28, 16)).join('')}
       ${K.shape('M84 28 Q86 24 98 26 L100 40 Q92 44 84 40Z', 'a')}${K.screw(92, 34)}${K.hammer(88, 28, 'a')}${K.guard(98, 50, 9, 'a')}
       ${K.group(Array.from({ length: n }, (_, i) => `<g><circle cx="${132 + i * 18}" cy="52" r="6.5" fill="#c0182a" stroke="${INK}" stroke-width="0.9"/><circle cx="${130 + i * 18}" cy="50" r="2" fill="#fff" opacity="0.5"/></g>`).join(''))}` }),
+    // The Confetti Cannon: a stubby party cannon, pink with gold bands, a pistol grip, its bell
+    // mouth stuffed with confetti, a streamer curled round the barrel; its charges (paper
+    // tubes) along the side.
+    confettiCannon: (K, f, a, n) => ({ m: [232, 36], t: [90, 20], body: `
+      ${K.shape('M78 50 L106 50 Q100 70 102 90 L74 90 Q72 70 78 50Z', 'a')}
+      ${K.shape('M70 22 Q70 16 78 16 H196 L230 6 V66 L196 56 H78 Q70 56 70 50Z', 'f')}${K.shine('M78 22 H194', 3)}
+      ${[110, 150, 190].map((x) => K.band(x, 16, 40, 6, 'a')).join('')}
+      <ellipse cx="230" cy="36" rx="6" ry="30" fill="${dk(f, 0.45)}" stroke="${INK}" stroke-width="1.6"/>
+      ${['#3ee0c6', '#ffd23f', '#9b6bff', '#ffffff', '#4aa8ff'].map((col, i) => `<rect x="${226 + (i % 2) * 3}" y="${12 + i * 10}" width="7" height="3" rx="1" fill="${col}" transform="rotate(${i * 37} ${229} ${13 + i * 10})"/>`).join('')}
+      <path d="M96 58 C120 70 132 10 160 18 S196 64 214 50" fill="none" stroke="#3ee0c6" stroke-width="3" stroke-linecap="round"/>
+      ${K.guard(102, 56, 9, 'a')}${K.screw(86, 30)}
+      ${K.group(Array.from({ length: n }, (_, i) => `<g transform="translate(${120 + i * 16} 60)"><rect width="10" height="16" rx="2" fill="${['#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'][i % 4]}" stroke="${INK}" stroke-width="0.9"/><rect width="10" height="4" rx="2" fill="#fff"/></g>`).join(''))}` }),
     stalkingRifle: (K, f, a, n) => ({ m: [236, 38], t: [104, 22], body: `
       ${K.tex('M4 48 L60 36 L176 36 L176 48 L120 50 L100 54 Q44 64 12 80 Q2 70 4 48Z', 'f')}${K.tex('M60 40 L96 40 L94 52 L64 54Z', 'f', 'k')}
       ${K.barrel(120, 236, 31, 8, 'a')}${K.shape('M96 26 H140 V40 H96Z', 'a')}${K.shape('M120 24 L132 24 L132 20 L140 20 L140 24Z', 'a')}
@@ -1636,6 +1730,39 @@
           o.start(at);
           o.stop(at + 0.06);
         }
+      }
+      if (p.confetti) {
+        // (The confetti after the bang: a crackle of paper, and a party blower's toot.)
+        for (let k = 0; k < 9; k++) {
+          const at = t + 0.08 + k * 0.03 + Math.random() * 0.02;
+          const src = ac.createBufferSource();
+          src.buffer = noise;
+          const bp = ac.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 3000 + Math.random() * 3500;
+          bp.Q.value = 3;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(0.05, at + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+          src.connect(bp).connect(g).connect(out);
+          src.start(at, Math.random() * 0.4);
+          src.stop(at + 0.04);
+        }
+        const o = ac.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(420, t + 0.12);
+        o.frequency.linearRampToValueAtTime(470, t + 0.3);
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1200;
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t + 0.12);
+        g.gain.exponentialRampToValueAtTime(0.04, t + 0.15);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        o.connect(bp).connect(g).connect(out);
+        o.start(t + 0.12);
+        o.stop(t + 0.36);
       }
       if (p.bell) {
         const o = ac.createOscillator();

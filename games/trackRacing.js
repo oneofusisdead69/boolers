@@ -272,6 +272,7 @@ const WEATHERS = {
   fog: { emoji: '🌫️', label: 'Fog', says: 'you can’t see a thing.' },
   snow: { emoji: '❄️', label: 'Snow', says: 'easy on the corners!', grip: 0.78, brake: 0.82 },
   leaves: { emoji: '🍂', label: 'Falling leaves', says: 'leaves blowing across the road.' },
+  confetti: { emoji: '🎉', label: 'Confetti', says: 'confetti everywhere!' },
 };
 // Rooms with weather of their own (their moods in lib/roomStyles.js) race in the one they're in
 // now: the Lighthouse's fog, the Highlands' rain, the château at night...
@@ -288,6 +289,8 @@ function pickWeather(room) {
   if (style === 'halloween') return Math.random() < 0.7 ? 'night' : 'fog';
   // Thanksgiving, out on the farm: the leaves coming down, mostly; or the sun going down gold.
   if (style === 'thanksgiving') { const r = Math.random(); return r < 0.6 ? 'leaves' : r < 0.85 ? 'sunset' : 'clear'; }
+  // A birthday: confetti coming down, mostly; or after dark, the party lights on; or clear.
+  if (style === 'birthday') { const r = Math.random(); return r < 0.55 ? 'confetti' : r < 0.85 ? 'night' : 'clear'; }
   if (MOOD_ROOMS.includes(style)) return MOOD_WEATHER[room.mood] || MOOD_WEATHER[room.style] || 'clear';
   // (The tiki bar races at dusk, mostly: the torches lit, the sun going down over the sea.)
   const odds = NIGHT_ROOMS.includes(style)
@@ -311,6 +314,8 @@ const SPOOKY_WEATHER = {
 // Thanksgiving races out on the farm (the screens dress it: public/games/trackRacing.js), and the
 // feed says so.
 const harvest = (room) => room.style === 'thanksgiving';
+// And a birthday's races are a party (balloon arches, presents, confetti), and the feed says so.
+const party = (room) => room.style === 'birthday';
 
 // ---------- Rainbow Road ----------
 // Track Racing at the Space lounge is an easter egg (EGGS in lib/roomStyles.js: 'space:trackRacing'
@@ -407,7 +412,7 @@ function countdown(room, ctx) {
   g.phase = 'race';
   g.clock = Date.now() + TICK_MS; // when the first step is due (see tick)
   const off = `Race ${g.race} is off: ${g.laps} laps of ${trackOf(g.trackId).name}`;
-  ctx.log(room, g.rainbow ? `🌈 ${off}. Mind the edge!` : spooky(room) ? `👻 BOO! ${off}, if you dare!` : harvest(room) ? `🦃 ${off}! Gobble gobble!` : `🏁 ${off}!`);
+  ctx.log(room, g.rainbow ? `🌈 ${off}. Mind the edge!` : spooky(room) ? `👻 BOO! ${off}, if you dare!` : harvest(room) ? `🦃 ${off}! Gobble gobble!` : party(room) ? `🎈 ${off}! Party on!` : `🏁 ${off}!`);
   ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
 }
 
@@ -735,7 +740,7 @@ function finish(room, ctx) {
   g.lastOrder = order;
   const winner = order[0];
   g.wins[winner] = (g.wins[winner] || 0) + 1;
-  ctx.log(room, spooky(room) ? `🎃 ${ctx.name(room, winner)} wins race ${g.race}, and escapes the graveyard alive!` : harvest(room) ? `🥧 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of pie!` : `🏆 ${ctx.name(room, winner)} wins race ${g.race}!`);
+  ctx.log(room, spooky(room) ? `🎃 ${ctx.name(room, winner)} wins race ${g.race}, and escapes the graveyard alive!` : harvest(room) ? `🥧 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of pie!` : party(room) ? `🎂 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of cake!` : `🏆 ${ctx.name(room, winner)} wins race ${g.race}!`);
   ctx.highlight(room, 'trackWin', winner, g.wins[winner], `🏎️ ${ctx.name(room, winner)} won ${g.wins[winner]} race${g.wins[winner] === 1 ? '' : 's'} at Track Racing`);
   if (fastest) ctx.log(room, `⏱️ Fastest lap: ${ctx.name(room, fastest)} (${carOf(g, fastest).best.toFixed(1)}s), +${FASTEST_LAP}`);
   // The last race of the championship: the champion is whoever has the most points.
