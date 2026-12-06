@@ -32,6 +32,7 @@ function setup(game, count, options = {}, { bank = createQuestionBank({ kind: 'm
     emit: (r, playerId, event, data) => events.push({ playerId, event, data }),
     broadcast: () => {},
     bank,
+    menuOf: () => game.menu || 'bool',
   });
   const opts = Object.fromEntries((game.options || []).map((o) => [o.id, o.default]));
   room.game = { type: game.id };

@@ -109,7 +109,7 @@ test('race payouts: a quiet winner has theirs handed out at random, by the clock
   assert.strictEqual(g.phase, 'payout');
   t.fireTimer();
   assert.strictEqual(g.phase, 'results');
-  assert.strictEqual(g.drank.p0 + g.drank.p2, 1 + 2 + 3, 'every sip counted in the race');
+  assert.strictEqual((g.drank.p0 || 0) + (g.drank.p2 || 0), 1 + 2 + 3, 'every sip counted in the race');
   assert.ok(!t.room.timer, 'the clock stops once everyone has handed out');
   t.cleanup();
 });

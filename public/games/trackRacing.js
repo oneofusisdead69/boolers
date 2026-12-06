@@ -75,6 +75,8 @@
     snow: { light: [0.9, 0.93, 1.02], sky: ['#6d7a8c', '#d8dee6'], haze: [0.8, 0.83, 0.88], far: 460, mute: 0.15, snow: true, fall: 'snow' },
     // (Thanksgiving's: an autumn afternoon going gold, leaves blowing across.)
     leaves: { light: [1.04, 0.9, 0.76], sky: ['#4a4a7a', '#ffb468'], haze: [0.9, 0.68, 0.48], far: 640, fall: 'leaves' },
+    // (A birthday's: a pink party evening, confetti coming down.)
+    confetti: { light: [1, 0.9, 1], sky: ['#3a2a6a', '#ff9ac8'], haze: [0.82, 0.66, 0.84], far: 620, fall: 'confetti' },
   };
   const weatherOf = (s = PB.state) => (WX[s?.game?.weather] ? s.game.weather : 'clear');
 
@@ -96,10 +98,11 @@
   //   line, kerb, kerbAlt    the white lines along the asphalt; the kerbs' colours (null: the accent)
   //   barrier, wall, wall2   what stands along the edge (see barrierAbove, barrierModel) and its two
   //                      colours (null: the room's rim colour)
-  //   stack              what's piled on the outside of the bends (stackAbove, stackModel)
+  //   stack, gifts       what's piled on the outside of the bends (stackAbove, stackModel); the
+  //                      presents' wrapping (null: red, green and gold)
   //   tree, trees        what stands about in the fields (treeAbove, treeModel), on what share of spots
   //   stand, seat, crowd, roof   the grandstand (2D, 3D), its crowd's colours ('ghosts'; null: anyone)
-  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch), its colours, a
+  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch, balloons), its colours, a
   //                      prop on top of each post and what it stands on (from above)
   //   bridge             the figure eight's bridge: slab, deck, line, rail (2D); concrete, trim (3D)
   //   sky                colours and a skyline for the sky all round (skyCanvas), or a whole one: draw
@@ -115,7 +118,7 @@
     ground: null, verge: null, out: null, dim: 0.42,
     line: '#ececec', kerb: '#f4f4f4', kerbAlt: null,
     barrier: 'tyres', wall: null, wall2: '#151515',
-    stack: 'tyres', tree: 'pine', trees: 1,
+    stack: 'tyres', gifts: null, tree: 'pine', trees: 1,
     stand: '#8d939b', seat: [0.55, 0.58, 0.62], crowd: null, roof: null,
     gantry: 'gantry', post: [0.85, 0.85, 0.87], beam: '#26262b', pillar: null, cap: null,
     bridge: { slab: '#8f8d86', deck: '#a9a69d', line: '#ececec', rail: null, concrete: [0.62, 0.62, 0.6], trim: null },
@@ -323,6 +326,19 @@
       sky: { skyline: 'farm' },
       along: { kind: 'corn', size: [13, 4], every: 11 }, field: { kinds: [['pumpkin', 0.6], ['corn', 0.88], ['scarecrow', 1]], count: 34, size: [9, 5] },
       words: { final: '🍂 Final lap!', finish: '🦃' },
+    },
+    // A birthday: a garden party. The lawn, confetti on the verges, bunting in pink and teal along
+    // the edge, presents piled on the bends, balloon arches (one over the start), balloons along
+    // the fence and presents and cakes about the lawn, the town lit up beyond. The server races it
+    // in confetti, mostly.
+    birthday: {
+      dim: 0.22, ground: 'meadow', verge: 'confetti', out: [0.3, 0.44, 0.22], line: '#ffffff', kerb: '#ffffff', kerbAlt: '#ff5fae',
+      barrier: 'bunting', wall: '#ff5fae', wall2: '#3ee0c6', stack: 'presents', gifts: ['#ff5fae', '#3ee0c6', '#ffd23f'], tree: 'round', trees: 0.6,
+      stand: '#6a3a8a', seat: [0.62, 0.26, 0.52], crowd: ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'], roof: '#ff5fae',
+      gantry: 'balloons', post: [1, 0.37, 0.68], beam: '#ff5fae',
+      sky: { skyline: 'city', lights: '#ff5fae' },
+      along: { kind: 'balloons', size: [12, 4], every: 11 }, field: { kinds: [['🎁', 0.45], ['balloons', 0.8], ['🎂', 1]], count: 30, size: [8, 4] },
+      words: { go: 'PARTY!', final: '🎈 Final lap!', finish: '🎂' },
     },
     // The Highlands: heather, dry stone walls, Scots pines, the hills.
     stpatricks: {
@@ -931,6 +947,18 @@
         }
       }
       blobs(g, rand, 10, ['#c0401e', '#e8862a', '#d8a030'], 0.8, 1.6);
+    },
+    // A birthday's verges: the lawn, confetti all over it.
+    confetti(g, rand) {
+      GROUNDS.meadow(g, rand);
+      for (let k = 0; k < 60; k++) {
+        g.fillStyle = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d', '#ffffff'][Math.floor(rand() * 6)];
+        g.save();
+        g.translate(rand() * 96, rand() * 96);
+        g.rotate(rand() * Math.PI);
+        g.fillRect(-2, -0.8, 4, 1.6);
+        g.restore();
+      }
     },
     // ...and the verges: grass, fallen leaves all over it.
     fallen(g, rand) {
@@ -1754,6 +1782,17 @@
     c.strokeStyle = th.gantry === 'neon' ? '#29f0ff' : pal.accent;
     c.lineWidth = 2;
     c.stroke();
+    if (th.gantry === 'balloons') {
+      // (A birthday's balloon arch, from above: a row of balloons across the road.)
+      const BAL = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'];
+      for (let k = 0, n = Math.round(span / 2.6); k <= n * 2; k++) {
+        const t = k / n - 1;
+        c.fillStyle = BAL[k % BAL.length];
+        c.beginPath();
+        c.arc(sh.xs[i] + sh.nx[i] * span * t, sh.ys[i] + sh.ny[i] * span * t, 2.8, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
     if (th.gantry === 'neon') {
       for (const side of [-1, 1]) {
         const x = sh.xs[i] + sh.nx[i] * span * side;
@@ -1804,7 +1843,7 @@
         disc(p.x + dx, p.y + dy, kind === 'stools' ? 2.8 : 2.4, top);
       }
     } else if (kind === 'hay' || kind === 'presents' || kind === 'speakers') {
-      const cols = { hay: ['#d8b860', '#b89840'], presents: ['#e2403b', '#2a8a4a', '#e8b84a'], speakers: ['#1a1a20', '#2a2a32'] }[kind];
+      const cols = { hay: ['#d8b860', '#b89840'], presents: th.gifts || ['#e2403b', '#2a8a4a', '#e8b84a'], speakers: ['#1a1a20', '#2a2a32'] }[kind];
       [[-4, -1, 7, 5], [3, -3, 6, 6], [-1, 3, 6, 5]].forEach(([dx, dy, w, h], k) => {
         c.fillStyle = 'rgba(0, 0, 0, 0.3)';
         c.fillRect(p.x + dx - w / 2 + 1.5, p.y + dy - h / 2 + 1.5, w, h);
@@ -2116,6 +2155,9 @@
     // (Thanksgiving's pumpkins, corn and scarecrows stand out in the fields too, corn along the
     // fence: see extrasOf.)
     thanksgiving: [['barn', 56, 0.95], ['turkey', 32, 0.85], ['pumpkin', 24, 0.9], ['corn', 46, 0.5]],
+    // (A birthday's balloons stand along the fence and out on the lawn, with presents and cakes:
+    // see extrasOf.)
+    birthday: [['balloons', 46, 0.62], ['🎁', 28, 0.9], ['🎂', 30, 0.9]],
     stpatricks: [['whisky', 30, 0.66], ['stone', 50, 0.4]],
   };
   const CELL = 256; // pixels a prop's square
@@ -2538,6 +2580,19 @@
       c.fillStyle = '#7a5a2a';
       c.fillRect(38, 62, 24, 4);
       for (const [x, col] of [[36, '#a8321e'], [64, '#d8a030']]) { c.fillStyle = col; c.beginPath(); c.ellipse(x, 84, 5, 12, x < 50 ? 0.3 : -0.3, 0, Math.PI * 2); c.fill(); }
+    },
+    // A bunch of balloons on their strings, tied down (a birthday).
+    balloons(c) {
+      c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      c.lineWidth = 1.2;
+      for (const [x, y] of [[34, 30], [62, 22], [50, 44]]) c.stroke(new Path2D(`M${x} ${y + 16} Q${(x + 50) / 2 + 4} 76 50 99`));
+      for (const [x, y, col] of [[34, 30, '#ff5fae'], [62, 22, '#3ee0c6'], [50, 44, '#ffd23f']]) {
+        c.fillStyle = col;
+        c.beginPath(); c.ellipse(x, y, 13, 16, 0, 0, Math.PI * 2); c.fill();
+        poly(c, col, `M${x} ${y + 14} l-3 5 h6Z`);
+        c.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        c.beginPath(); c.ellipse(x - 5, y - 6, 3, 5, -0.5, 0, Math.PI * 2); c.fill();
+      }
     },
     stone(c) {
       poly(c, '#7d8085', 'M34 99 L30 62 Q32 22 46 8 Q60 4 64 24 Q70 60 68 99Z');
@@ -3355,7 +3410,7 @@
       }
     } else if (kind === 'hay' || kind === 'presents' || kind === 'speakers') {
       // Bales of hay; presents with a ribbon round them; a stack of speakers.
-      const cols = { hay: [[0.85, 0.72, 0.38], [0.76, 0.62, 0.3]], presents: [[0.89, 0.25, 0.23], [0.16, 0.54, 0.29], [0.91, 0.72, 0.29]], speakers: [[0.1, 0.1, 0.12], [0.14, 0.14, 0.17]] }[kind];
+      const cols = { hay: [[0.85, 0.72, 0.38], [0.76, 0.62, 0.3]], presents: th.gifts ? th.gifts.map((c) => rgb(c)) : [[0.89, 0.25, 0.23], [0.16, 0.54, 0.29], [0.91, 0.72, 0.29]], speakers: [[0.1, 0.1, 0.12], [0.14, 0.14, 0.17]] }[kind];
       const a = Math.atan2(p.y - 312, p.x - 500);
       [[-3, -1, 0, 4.4, 3, 3.6], [3, 1, 0, 4, 3, 4.4], [0, 0, kind === 'speakers' ? 4.4 : 3.6, 3.6, 2.6, 3.4]].forEach(([dx, dy, z, hl, hw, h], k) => {
         const col = cols[k % cols.length];
@@ -3516,7 +3571,8 @@
 
   // Over the start line: a gantry (posts either side, a beam across, five lights), a gothic arch
   // (Halloween's, jack-o'-lanterns on its pinnacles; the castle's), a neon arcade gantry (glowing
-  // posts, a rainbow sign), or bamboo posts with a torch on each (the tiki bar's).
+  // posts, a rainbow sign), bamboo posts with a torch on each (the tiki bar's), or a birthday's
+  // balloon arch.
   function gantryModel(m, tr, sh, pal, th) {
     const i = sh.startI;
     const a = sh.head[i];
@@ -3559,6 +3615,26 @@
       const [sx, sy] = back(2.4);
       m.box(sx, sy, a, 0.3, span - 6, 31, 35, pal.accentRgb, 4, false);
       lights(3, 31.6, 34.4);
+      return;
+    }
+    if (th.gantry === 'balloons') {
+      // A balloon arch: balloons round a half circle
+      // from one side of the road to the other, in party colours, with a slim beam under the top
+      // for the start lights.
+      const BAL = [[1, 0.37, 0.68], [0.24, 0.88, 0.78], [1, 0.82, 0.25], [0.61, 0.42, 1], [1, 0.54, 0.24]];
+      const n = 15;
+      for (let k = 0; k <= n; k++) {
+        const phi = (k / n) * Math.PI;
+        for (const [off, r, dz] of [[0, 3, 0], [0.9, 2.2, 2.4]]) {
+          const [x, y, z] = P(-Math.cos(phi) * (span + off), 2 + Math.sin(phi) * (40 + off * 2) + dz * Math.sin(phi));
+          const col = BAL[(k + (off ? 2 : 0)) % BAL.length];
+          // (Round, near enough: four rings of an egg, its knot at the bottom.)
+          const prof = [[-1.15, 0.18], [-0.6, 0.78], [0, 1], [0.6, 0.82], [1.05, 0.22]];
+          for (let q = 0; q < 4; q++) m.cyl(x, y, z + prof[q][0] * r, z + prof[q + 1][0] * r, prof[q][1] * r, prof[q + 1][1] * r, col, 8);
+        }
+      }
+      m.box(sh.xs[i], sh.ys[i], a, 1.4, span - 8, 31, 34, [0.2, 0.1, 0.24]);
+      lights(1.6, 31.6, 33.8);
       return;
     }
     if (th.gantry === 'neon') {
@@ -5193,7 +5269,8 @@
       if (!wx.fall) return;
       const rain = wx.fall === 'rain';
       const leaves = wx.fall === 'leaves';
-      const n = rain ? 110 : leaves ? 60 : 150;
+      const confetti = wx.fall === 'confetti';
+      const n = rain ? 110 : leaves ? 60 : confetti ? 90 : 150;
       if (!this.drops || this.drops.length !== n * 3) {
         this.drops = new Float32Array(n * 3);
         const rand = seeded('drops');
@@ -5213,17 +5290,29 @@
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.beginPath();
       // (Leaves: three colours, each its own path, tumbling as they come down.)
-      const tumble = leaves ? [new Path2D(), new Path2D(), new Path2D()] : null;
+      const tumble = leaves ? [new Path2D(), new Path2D(), new Path2D()] : confetti ? [new Path2D(), new Path2D(), new Path2D(), new Path2D()] : null;
       for (let i = 0; i < n; i++) {
         const sp = 0.5 + d[i * 3 + 2] * 0.5;
         let x = d[i * 3] - turn * 0.8;
-        let y = d[i * 3 + 1] + dt * sp * (rain ? 1.5 + speed : leaves ? 0.1 + speed * 0.35 : 0.16 + speed * 0.3);
-        if (!rain) x += Math.sin(ms * 0.0013 + i) * (leaves ? 0.0016 : 0.0006);
+        let y = d[i * 3 + 1] + dt * sp * (rain ? 1.5 + speed : leaves || confetti ? 0.1 + speed * 0.35 : 0.16 + speed * 0.3);
+        if (!rain) x += Math.sin(ms * 0.0013 + i) * (leaves || confetti ? 0.0016 : 0.0006);
         x -= Math.floor(x);
         y -= Math.floor(y);
         d[i * 3] = x;
         d[i * 3 + 1] = y;
-        if (leaves) {
+        if (confetti) {
+          // (A strip of paper, flipping over and over as it comes down.)
+          const r = (1.8 + sp * 2.6) * k;
+          const rot = ms * 0.004 * (i % 2 ? 1 : -1) + i;
+          const w = r * Math.abs(Math.cos(ms * 0.006 + i));
+          const [cx, sx] = [Math.cos(rot), Math.sin(rot)];
+          const path = tumble[i % 4];
+          path.moveTo(x * W - cx * r - sx * w * 0.4, y * H - sx * r + cx * w * 0.4);
+          path.lineTo(x * W + cx * r - sx * w * 0.4, y * H + sx * r + cx * w * 0.4);
+          path.lineTo(x * W + cx * r + sx * w * 0.4, y * H + sx * r - cx * w * 0.4);
+          path.lineTo(x * W - cx * r + sx * w * 0.4, y * H - sx * r - cx * w * 0.4);
+          path.closePath();
+        } else if (leaves) {
           const r = (2.5 + sp * 4) * k;
           const rot = ms * 0.002 * (i % 2 ? 1 : -1) + i;
           tumble[i % 3].moveTo(x * W + r * Math.cos(rot), y * H + r * Math.sin(rot));
@@ -5237,7 +5326,9 @@
           c.rect(x * W - r, y * H - r, r * 2, r * 2);
         }
       }
-      if (leaves) {
+      if (confetti) {
+        ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff'].forEach((col, j) => { c.fillStyle = col; c.fill(tumble[j]); });
+      } else if (leaves) {
         ['rgba(216, 84, 30, 0.9)', 'rgba(232, 168, 58, 0.9)', 'rgba(170, 60, 28, 0.9)'].forEach((col, j) => { c.fillStyle = col; c.fill(tumble[j]); });
       } else if (rain) {
         c.lineWidth = Math.max(1, k);

@@ -222,6 +222,10 @@ body:has(.tv-wide) .tv-drinks { left: 50%; transform: translateX(-50%); align-it
 .tv-banner:has(.sp-flash) { top: auto; bottom: 0; transform: none; }
 .tv-venue { font-size: 1.6rem; color: var(--muted); }
 body.tv h1.tv-venue-name { font-size: 4.4rem; color: var(--accent); white-space: normal; text-align: center; line-height: 1.05; }
+/* At the Birthday venue: whose birthday it is (lib/birthday.js), in the room's party font. */
+.tv-bday { font-family: "Chewy", system-ui, sans-serif; font-size: 2.6rem; line-height: 1.1; text-align: center; color: var(--text); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 0 22px rgba(255, 95, 174, 0.6); }
+.tv-perk { margin: 0.6em 0 0; font-weight: 700; color: var(--accent); }
+.tv-code-bday { display: inline-block; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--accent); font-weight: 700; }
 /* Around the World on the TV. */
 .tv-trip { max-width: 70rem; margin: 0 auto; padding: 5vh 3vw; }
 .tv-trip .trip { gap: 2.4vh; font-size: 1.2rem; }

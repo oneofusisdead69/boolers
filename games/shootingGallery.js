@@ -80,10 +80,15 @@ const KINDS = {
   pie: { r: 0.061, pts: 15 },
   corn: { r: 0.054, pts: 15 },
   gourd: { r: 0.054, pts: 10 },
+  balloon: { r: 0.061, pts: 10 },
+  gift: { r: 0.068, pts: 15 },
+  pinata: { r: 0.081, pts: 20 },
+  partyHat: { r: 0.054, pts: 15 },
 };
 
 // Each venue's gallery: what rides the rails, sits on the shelf, flies across, spins up top, the
-// rare gold one and the one not to shoot. `fall` is how hard flyers fall (0 in space). `swing`:
+// rare gold one and the one not to shoot. `fall` is how hard flyers fall (0 in space); `rise`:
+// they float up from the bottom instead (balloons). `swing`:
 // a thing on a pendulum (a sign, a tentacle rising out of the sea).
 const SETS = {
   classic: { rail: ['duckCut', 'duckCut', 'bullseye'], shelf: ['can', 'bottle', 'can'], fly: ['clay'], spin: ['bullseye'], gold: 'star', bad: 'bystander' },
@@ -110,6 +115,10 @@ const SETS = {
   // The harvest fair: cartoon turkeys and corn on the rails, pies and gourds on the shelf, pies
   // flung up like clays. Don't shoot the fellow in the buckled hat.
   thanksgiving: { rail: ['turkey', 'pumpkin', 'corn'], shelf: ['pie', 'gourd', 'pie'], fly: ['pie'], spin: ['pumpkin'], gold: 'star', bad: 'bystander' },
+  // The birthday party: balloons, presents and a donkey piñata on the rails, party hats and
+  // presents on the shelf, balloons someone's let go of floating up (`rise`), a piñata spinning
+  // up top. Don't shoot the fellow in the party hat.
+  birthday: { rail: ['balloon', 'gift', 'pinata'], shelf: ['partyHat', 'gift', 'partyHat'], fly: ['balloon'], spin: ['pinata'], gold: 'star', bad: 'bystander', rise: true },
   stpatricks: { rail: ['tankard', 'duckCut'], shelf: ['tankard', 'bottle'], fly: ['crow'], spin: ['bullseye'], gold: 'star', bad: 'bystander' },
   // The easter egg (EGGS in lib/roomStyles.js: 'stpatricks:shootingGallery'): a reedy pond at
   // dawn. Ducks swim across the water and flap up out of the reeds; a rare golden one; leave the
@@ -129,7 +138,8 @@ const GUNS = {
   classic: 'corkRifle', dive: 'tapPistol', tavern: 'musket', club: 'neonLaser', castle: 'crossbow', jazz: 'trumpetBuss',
   diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock',
   beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun',
-  chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', stpatricks: 'stalkingRifle',
+  chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', birthday: 'confettiCannon',
+  stpatricks: 'stalkingRifle',
   duckPond: 'sideBySide',
 };
 // How each fires (the same for everyone in a venue, so it's fair; across venues roughly even):
@@ -159,6 +169,7 @@ const GUN_STATS = {
   candyPopgun: { rate: 300, mag: 5, reload: 1100, spread: 0.005 },
   pumpkinBlaster: { rate: 500, mag: 3, reload: 1300, spread: 0.025 },
   cranberryBuss: { rate: 400, mag: 2, reload: 1100, spread: 0.03 },
+  confettiCannon: { rate: 350, mag: 4, reload: 1100, spread: 0.02 },
   stalkingRifle: { rate: 600, mag: 4, reload: 1300, spread: 0.004 },
   sideBySide: { rate: 300, mag: 2, reload: 1300, spread: 0.03 },
 };
@@ -312,6 +323,10 @@ function spawn(g, upTo) {
       // Up out of the reeds along the bottom, flapping off over the top or away to a side.
       const vx = (0.08 + rnd(g) * 0.16) * (left ? 1 : -1);
       newTarget(g, 'fly', kind, { p: 'arc', t0, x: left ? 0.1 + rnd(g) * 0.35 : 0.55 + rnd(g) * 0.35, y: 0.92, vx, vy: -(0.32 + rnd(g) * 0.14), g: fall * 0.5, life: 3.6 });
+    } else if (set.rise) {
+      // Let go of: floating up from behind the counter, drifting a little to one side.
+      const vx = (0.02 + rnd(g) * 0.04) * (left ? 1 : -1);
+      newTarget(g, 'fly', kind, { p: 'arc', t0, x: 0.15 + rnd(g) * 0.7, y: 0.98, vx, vy: -(0.17 + rnd(g) * 0.07), life: 6.4 });
     } else if (!fall) {
       // Drifting straight across (space).
       const vx = (0.09 + rnd(g) * 0.07) * (left ? 1 : -1);

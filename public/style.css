@@ -1072,6 +1072,20 @@ main.ls .dt-board { max-width: min(100%, 86vh); }
 .venue-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .venue-pop-head button { width: auto; padding: 6px 12px; }
 .room-welcome b { font-size: 1.2rem; }
+/* The birthday person (lib/birthday.js): a party hat on their avatar, everywhere avatars show; the
+   host's picker in the venue card. */
+.av.bday { position: relative; }
+.av.bday::before { content: ''; position: absolute; left: 50%; bottom: 72%; width: 0.82em; height: 1em; margin-left: -0.2em; transform: rotate(16deg); transform-origin: 50% 100%;
+  background: repeating-linear-gradient(-35deg, #ff5fae 0 0.15em, #ffd23f 0.15em 0.3em, #3ee0c6 0.3em 0.45em); clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
+.av.bday::after { content: ''; position: absolute; left: 50%; bottom: calc(72% + 0.86em); width: 0.36em; height: 0.36em; margin-left: 0.09em; border-radius: 50%; background: #fff6c8; box-shadow: 0 0 0 0.05em #ff5fae, 0 0 0.3em rgba(255, 210, 63, 0.9); }
+.tag.bday { color: #ffd23f; }
+.bday-pick { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 700; }
+.bday-pick span { flex: none; }
+.bday-pick select { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--accent); background: var(--card-2); color: var(--text); font: inherit; font-weight: 600; }
+.bday-note { font-size: 0.85rem; margin: 6px 0 0; }
+.bday-line { font-size: 1.1rem; }
+.bday-line b, .tv-bday b { color: var(--accent); }
+.give-note.give-bday { color: var(--text); }
 
 /* Liar's Dice on the TV: everyone's dice in front of them. */
 .ld-front { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 120px; }
@@ -1460,6 +1474,8 @@ html[data-room="speakeasyNoir"] .tv-feed { filter: grayscale(1); }
 .tr-fall-snow::before { animation-duration: 6s; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='240'%3E%3Cg fill='%23fff' fill-opacity='0.85'%3E%3Ccircle cx='14' cy='20' r='2.4'/%3E%3Ccircle cx='70' cy='60' r='1.8'/%3E%3Ccircle cx='104' cy='110' r='2.8'/%3E%3Ccircle cx='40' cy='150' r='2'/%3E%3Ccircle cx='90' cy='200' r='2.4'/%3E%3Ccircle cx='20' cy='222' r='1.6'/%3E%3C/g%3E%3C/svg%3E"); }
 .tr-wx-leaves { background: linear-gradient(170deg, rgba(255, 170, 80, 0.16), rgba(140, 60, 40, 0.12)); mix-blend-mode: multiply; }
 .tr-fall-leaves::before { animation-duration: 9s; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='240'%3E%3Cg%3E%3Cellipse cx='16' cy='24' rx='5' ry='2.6' transform='rotate(30 16 24)' fill='%23d8541e'/%3E%3Cellipse cx='74' cy='66' rx='4.4' ry='2.2' transform='rotate(-40 74 66)' fill='%23e8a83a'/%3E%3Cellipse cx='104' cy='118' rx='5.4' ry='2.6' transform='rotate(70 104 118)' fill='%23aa3c1c'/%3E%3Cellipse cx='38' cy='158' rx='4.6' ry='2.4' transform='rotate(-10 38 158)' fill='%23e8862a'/%3E%3Cellipse cx='92' cy='206' rx='5' ry='2.6' transform='rotate(50 92 206)' fill='%23d8541e'/%3E%3C/g%3E%3C/svg%3E"); }
+.tr-wx-confetti { background: linear-gradient(170deg, rgba(255, 120, 200, 0.12), rgba(120, 80, 220, 0.1)); mix-blend-mode: screen; }
+.tr-fall-confetti::before { animation-duration: 7s; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='240'%3E%3Crect x='14' y='20' width='8' height='3.4' transform='rotate(30 18 22)' fill='%23ff5fae'/%3E%3Crect x='70' y='62' width='7' height='3' transform='rotate(-50 74 64)' fill='%233ee0c6'/%3E%3Crect x='100' y='114' width='8' height='3.4' transform='rotate(70 104 116)' fill='%23ffd23f'/%3E%3Crect x='36' y='154' width='7' height='3' transform='rotate(-15 40 156)' fill='%239b6bff'/%3E%3Ccircle cx='92' cy='204' r='2.4' fill='%23ff8a3d'/%3E%3Crect x='18' y='218' width='8' height='3.4' transform='rotate(55 22 220)' fill='%233ee0c6'/%3E%3C/svg%3E"); }
 @keyframes tr-fall { to { transform: translate3d(120px, 240px, 0); } }
 .tr-stage.mini .tr-fall { display: none; }
 @media (prefers-reduced-motion: reduce) { .tr-fall::before { animation: none; } }
