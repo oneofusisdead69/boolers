@@ -2586,11 +2586,11 @@
   // Where things are on the art (hotPot()).
   const HP_LANTERNS = [[110, 140, 1], [290, 104, 0.85], [440, 150, 0.95], [1160, 150, 0.95], [1310, 104, 0.85], [1480, 140, 1]];
   const HP_NEON = [[665, 405, '#ff3b5a', 1.1], [940, 258, '#3ef0ff', 1.2], [872, 330, '#5aff9a', 0.9], [954, 400, '#ff6ad0', 0.8], [665, 400, '#ffd23f', 0.7]];
-  // A lantern on its cord (as the art draws it, a touch bigger, so it covers it as it sways): its
-  // own box, 100 wide, from the beam down past its tassel.
+  // A lantern on its cord, as the art draws it (hotPotLanterns: the TV's stylesheet leaves those
+  // out while these are up), in its own box, 100 wide, from the beam down past its tassel.
   const HP_LANTERN = (x, y, s) => {
     const h = y + 82 * s - 34;
-    return { box: [x - 50, 34, 100, h], svg: `<svg viewBox="${x - 50} 34 100 ${n1(h)}" width="100%" height="100%" overflow="visible"><path d="M${x} 34 V${n1(y - 46 * s)}" stroke="#140403" stroke-width="2.4"/><g transform="translate(${x} ${y}) scale(${n1(s * 1.06 * 100) / 100})"><rect x="-14" y="-46" width="28" height="10" rx="2" fill="#d8a038"/><ellipse rx="34" ry="38" fill="#d8261a"/><path d="M0 -38 V38 M-18 -33 Q-30 0 -18 33 M18 -33 Q30 0 18 33" stroke="#8e0f0a" stroke-width="2.6" fill="none"/><ellipse cx="-12" cy="-10" rx="8" ry="18" fill="#ffb070" opacity="0.4"/><rect x="-14" y="36" width="28" height="10" rx="2" fill="#d8a038"/><g class="hp-tassel"><path d="M-6 46 V72 M0 46 V77 M6 46 V72" stroke="#e8b040" stroke-width="3"/></g></g></svg>` };
+    return { box: [x - 50, 34, 100, h], svg: `<svg viewBox="${x - 50} 34 100 ${n1(h)}" width="100%" height="100%" overflow="visible"><path d="M${x} 34 V${n1(y - 46 * s)}" stroke="#140403" stroke-width="2.4"/><g transform="translate(${x} ${y}) scale(${s})"><rect x="-14" y="-46" width="28" height="10" rx="2" fill="#d8a038"/><ellipse rx="34" ry="38" fill="#d8261a"/><path d="M0 -38 V38 M-18 -33 Q-30 0 -18 33 M18 -33 Q30 0 18 33" stroke="#8e0f0a" stroke-width="2.6" fill="none"/><ellipse cx="-12" cy="-10" rx="8" ry="18" fill="#ffb070" opacity="0.4"/><rect x="-14" y="36" width="28" height="10" rx="2" fill="#d8a038"/><g class="hp-tassel"><path d="M-6 46 V72 M0 46 V77 M6 46 V72" stroke="#e8b040" stroke-width="3"/></g></g></svg>` };
   };
   // A plate of dumplings (a sip slides one over).
   const HP_DUMPLINGS = '<svg viewBox="-30 -20 60 30" width="1em" height="0.5em"><ellipse cy="4" rx="28" ry="8" fill="#f4efe6"/><ellipse cy="4" rx="22" ry="5.4" fill="none" stroke="#3a6ab8" stroke-width="1.4"/>' + [[-12, 0], [0, -3], [12, 0], [-5, 4], [7, 4]].map(([x, y]) => `<path d="M${x - 8} ${y + 2} Q${x - 8} ${y - 9} ${x} ${y - 9} Q${x + 8} ${y - 9} ${x + 8} ${y + 2}Z" fill="#f8ecd0"/><path d="M${x - 5} ${y - 6} l2 -2 l2 2 l2 -2 l2 2 l2 -2" stroke="#d8c49a" stroke-width="0.8" fill="none"/>`).join('') + '</svg>';
