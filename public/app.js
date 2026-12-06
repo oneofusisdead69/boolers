@@ -673,12 +673,14 @@ function renderGame() {
     html = '<p class="center muted">Something went wrong showing this game.</p>';
   }
   if (html === null) return;
+  // (A (Not) Bool game isn't about drinking: no 🍺 Tab button under it.)
+  const notBool = s.games?.find((g) => g.id === s.gameType)?.menu === 'notBool';
   // Full-screen games place PB.endButton() themselves.
   $app.innerHTML = screens.fullscreen ? html : `
     ${html}
     <div class="spacer"></div>
     ${Trip.chip(s)}
-    <div class="game-foot">${PB.tvBadge()}${PB.tabButton()}${Prefs.button()}${PB.endButton()}</div>
+    <div class="game-foot">${PB.tvBadge()}${notBool ? '' : PB.tabButton()}${Prefs.button()}${PB.endButton()}</div>
   `;
   if (!screens.fullscreen) PB.layout($app, screens.stage);
   screens.afterRender?.(s);

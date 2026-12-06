@@ -55,28 +55,26 @@ test('a crooked or weak flick goes astray', () => {
   }
 });
 
-test('drinking darts: lowest round score drinks, bulls bank sips for the end, misses drink', () => {
-  const t = setup(darts, 2, { mode: 'drinking', sips: 2, rounds: 3 });
+test('rounds: the darts add up, the highest total after the last round wins, and nobody drinks', () => {
+  const t = setup(darts, 2, { mode: 'rounds', rounds: 3 });
   throwAt(t, 0, { x: 0, y: 0 }); // bull
   throwAt(t, 0, spot(20, TRIPLE));
   throwAt(t, 0, spot(20, SINGLE));
   assert.strictEqual(t.view(0).lastTurn.total, 50 + 60 + 20);
-  assert.deepStrictEqual(t.view(0).bank, { p0: 4 }, 'the bull is banked');
   t.fireTimer();
-  assert.strictEqual(t.room.game.phase, 'throwing', 'no handing out mid-game');
+  assert.strictEqual(t.room.game.phase, 'throwing');
   assert.strictEqual(t.view(0).turnId, 'p1');
-  throwAt(t, 1, { x: 0, y: -1.2 }); // miss
+  throwAt(t, 1, { x: 0, y: -1.2 }); // miss: nothing
   throwAt(t, 1, spot(1, SINGLE));
   throwAt(t, 1, spot(1, SINGLE));
-  assert.deepStrictEqual(t.drinks(), [0, 1]);
   t.fireTimer(); // turn over: end of round 1
   assert.strictEqual(t.room.game.phase, 'roundEnd');
-  assert.deepStrictEqual(t.drinks(), [0, 3]);
   assert.deepStrictEqual(t.room.game.total, { p0: 130, p1: 2 });
+  assert.deepStrictEqual(t.view(1).roundEnd.best, ['p0']);
+  assert.deepStrictEqual(t.view(1).roundEnd.leaders, ['p0']);
   t.fireTimer();
   assert.strictEqual(t.view(0).round, 2);
   assert.strictEqual(t.view(0).turnId, 'p0');
-  // Play out the rest: p0 wins, then hands out the banked 4.
   for (let round = 2; round <= 3; round++) {
     for (const i of [0, 1]) {
       for (let d = 0; d < 3; d++) throwAt(t, i, spot(i ? 1 : 20, SINGLE));
@@ -85,24 +83,20 @@ test('drinking darts: lowest round score drinks, bulls bank sips for the end, mi
     t.fireTimer();
   }
   assert.strictEqual(t.view(0).winnerId, 'p0');
-  assert.strictEqual(t.room.game.phase, 'give');
-  assert.strictEqual(t.view(1).turnId, 'p0');
-  const before = t.drinks()[1];
-  t.act(0, 'give', { targetId: 'p1' });
-  assert.strictEqual(t.drinks()[1], before + 4);
   assert.strictEqual(t.room.game.phase, 'over');
+  assert.deepStrictEqual(t.room.game.total, { p0: 250, p1: 8 });
+  assert.deepStrictEqual(t.drinks(), [0, 0], 'points only');
   t.cleanup();
 });
 
 test('301: count down, bust back to the start of the turn, finish to win', () => {
-  const t = setup(darts, 2, { mode: 301, sips: 1 });
+  const t = setup(darts, 2, { mode: 301 });
   t.room.game.left.p0 = 40;
   t.room.game.turnStart = 40;
   throwAt(t, 0, spot(20, SINGLE)); // 20 left
   throwAt(t, 0, spot(20, TRIPLE)); // -40: bust
   assert.strictEqual(t.room.game.left.p0, 40);
   assert.strictEqual(t.view(0).lastTurn.note, 'bust');
-  assert.deepStrictEqual(t.drinks(), [1, 0]);
   t.fireTimer();
   throwAt(t, 1, spot(20, SINGLE));
   throwAt(t, 1, spot(20, SINGLE));
@@ -112,7 +106,7 @@ test('301: count down, bust back to the start of the turn, finish to win', () =>
   throwAt(t, 0, spot(20, DOUBLE)); // exactly 40
   assert.strictEqual(t.room.game.phase, 'over');
   assert.strictEqual(t.view(1).winnerId, 'p0');
-  assert.deepStrictEqual(t.drinks(), [1, 1]);
+  assert.deepStrictEqual(t.drinks(), [0, 0], 'points only');
   t.cleanup();
 });
 
@@ -126,54 +120,71 @@ test('double out: finishing on a single busts', () => {
   t.cleanup();
 });
 
-test('a ton banks sips in 301, handed out once someone wins', () => {
-  const t = setup(darts, 2, { mode: 501, sips: 3 });
+test('a ton in 501 gets a shout in the feed, and the game goes straight on', () => {
+  const t = setup(darts, 2, { mode: 501 });
   throwAt(t, 0, spot(20, TRIPLE));
   throwAt(t, 0, spot(20, TRIPLE));
   throwAt(t, 0, spot(20, TRIPLE));
   assert.strictEqual(t.room.game.left.p0, 321);
-  assert.deepStrictEqual(t.view(0).bank, { p0: 3 });
+  assert.ok(t.room.feed.some((f) => /ONE HUNDRED AND EIGHTY/.test(f.text)));
   t.fireTimer();
   assert.strictEqual(t.room.game.phase, 'throwing');
   t.room.game.left.p1 = 20;
   t.room.game.turnStart = 20;
   throwAt(t, 1, spot(20, SINGLE)); // p1 checks out and wins
   assert.strictEqual(t.view(0).winnerId, 'p1');
-  assert.strictEqual(t.room.game.phase, 'give', 'the loser still hands out their ton');
-  assert.strictEqual(t.view(1).turnId, 'p0');
-  const before = t.drinks()[1];
-  t.act(0, 'give', { targetId: 'p1' });
-  assert.strictEqual(t.drinks()[1], before + 3);
-  assert.strictEqual(t.room.game.phase, 'over');
+  assert.strictEqual(t.room.game.phase, 'over', 'no handing out: the game is over');
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
   t.cleanup();
 });
 
-test('around the clock: hits move you on, a turn without one drinks', () => {
-  const t = setup(darts, 2, { mode: 'clock', sips: 2 });
+test('around the clock: hits move you on, first round the clock wins', () => {
+  const t = setup(darts, 2, { mode: 'clock' });
   throwAt(t, 0, spot(1, SINGLE));
   throwAt(t, 0, spot(2, TRIPLE));
   throwAt(t, 0, spot(20, SINGLE));
   assert.strictEqual(t.room.game.target.p0, 3);
   t.fireTimer();
   for (let i = 0; i < 3; i++) throwAt(t, 1, spot(20, SINGLE));
-  assert.deepStrictEqual(t.drinks(), [0, 2]);
+  assert.strictEqual(t.room.game.target.p1, 1);
   t.fireTimer();
   t.room.game.target.p0 = 21;
   throwAt(t, 0, { x: 0, y: -0.07 }); // the 25 counts as the bull
   assert.strictEqual(t.view(0).winnerId, 'p0');
+  assert.strictEqual(t.room.game.phase, 'over');
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
   t.cleanup();
 });
 
-test('cricket: closing a number makes everyone still open drink; extra marks score', () => {
-  const t = setup(darts, 3, { mode: 'cricket', sips: 1 });
+test('cricket: marks close numbers, extra marks score, closing them all ahead wins', () => {
+  const t = setup(darts, 3, { mode: 'cricket' });
   throwAt(t, 0, spot(20, TRIPLE)); // closes 20
-  assert.deepStrictEqual(t.drinks(), [0, 1, 1]);
   throwAt(t, 0, spot(20, DOUBLE)); // 40 points
   throwAt(t, 0, spot(5, SINGLE)); // not a cricket number
   assert.strictEqual(t.room.game.points.p0, 40);
+  assert.strictEqual(t.room.game.marks.p0[20], 3);
   t.fireTimer();
   for (let i = 0; i < 3; i++) throwAt(t, 1, spot(1, SINGLE));
-  assert.deepStrictEqual(t.drinks(), [0, 2, 1]); // no marks
+  t.fireTimer();
+  for (let i = 0; i < 3; i++) throwAt(t, 2, spot(1, SINGLE));
+  t.fireTimer();
+  Object.assign(t.room.game.marks.p0, { 19: 3, 18: 3, 17: 3, 16: 3, 15: 3, 25: 2 });
+  throwAt(t, 0, { x: 0, y: -0.07 }); // the 25 closes the bull: all closed, and ahead
+  assert.strictEqual(t.view(1).winnerId, 'p0');
+  assert.strictEqual(t.room.game.phase, 'over');
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0], 'points only');
+  t.cleanup();
+});
+
+test('no sips anywhere: no sips option, no bank, nothing to hand out', () => {
+  assert.ok(!darts.options.some((o) => o.id === 'sips'));
+  assert.ok(!darts.options.find((o) => o.id === 'mode').choices.some((c) => c.value === 'drinking'));
+  const text = JSON.stringify([darts.description, darts.rules, darts.options]);
+  assert.doesNotMatch(text, /sip|drink|shot|\btab\b/i);
+  const t = setup(darts, 2, {});
+  assert.strictEqual(t.room.game.mode, 'rounds', 'Rounds is the default');
+  const v = t.view(0);
+  assert.ok(!('bank' in v) && !('give' in v) && !('sips' in v));
   t.cleanup();
 });
 
@@ -203,7 +214,7 @@ function botDart(t, i, skill) {
 }
 
 test('bots throw only on their turn, and a Booler scores clearly more than an NPV', () => {
-  const t = setup(darts, 2, { mode: 'drinking' });
+  const t = setup(darts, 2, { mode: 'rounds' });
   assert.strictEqual(t.bot(1, 0.9), null, 'not their turn');
   assert.strictEqual(t.bot(0, 0.9).type, 'throw');
   const avg = (skill) => {
@@ -233,20 +244,6 @@ test('bots go for the right thing: the clock number, an open cricket number, a f
   x.room.game.left.p0 = 32;
   const finish = x.bot(0, 1);
   assert.strictEqual(score(finish.x, finish.y).label, 'D16');
-});
-
-test('a bot hands its sips to a human', () => {
-  const t = setup(darts, 3, { mode: 'drinking' });
-  t.room.players[0].bot = 'booler';
-  t.room.players[1].bot = 'npv';
-  t.room.game.bank = { p0: 4 };
-  t.room.game.winnerId = 'p0';
-  t.room.game.gives = [{ from: 'p0', sips: 4, reason: 'their darts winnings' }];
-  darts.__payout(t.room, t.ctx);
-  assert.strictEqual(t.room.game.phase, 'give');
-  assert.strictEqual(t.bot(1, 0.6), null, 'not theirs to give');
-  assert.deepStrictEqual(t.bot(0, 0.6), { type: 'give', targetId: 'p2' });
-  t.cleanup();
 });
 
 // The throwing pad's "Perfect power" (public/pb.js) goes by the slack the game sends, so it has to

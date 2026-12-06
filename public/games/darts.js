@@ -100,10 +100,10 @@
     const g = s.game;
     const ids = g.order.filter((id) => s.players.some((p) => p.id === id));
     const row = (id, cells) => `<tr class="${id === g.throwerId && s.phase !== 'over' ? 'up' : ''}">
-      <td class="dt-who"><div>${PB.avatar(id, 'sm')}<span>${esc(name(id))}</span>${g.bank?.[id] ? `<small class="dt-bank" title="Banked sips, handed out at the end">🏦${g.bank[id]}</small>` : ''}</div></td>${cells}</tr>`;
+      <td class="dt-who"><div>${PB.avatar(id, 'sm')}<span>${esc(name(id))}</span></div></td>${cells}</tr>`;
     let head;
     let rows;
-    if (g.mode === 'drinking') {
+    if (g.mode === 'rounds') {
       head = `<h2>Round ${g.round} of ${g.rounds}</h2>`;
       rows = `<tr><th></th><th>Round</th><th>Total</th></tr>${ids.map((id) => row(id,
         `<td>${g.roundScores[id] ?? (id === g.throwerId && s.phase === 'throwing' ? g.turnScore : '–')}</td><td><b>${(g.total[id] || 0) + (g.roundEnd ? 0 : g.roundScores[id] || 0)}</b></td>`)).join('')}`;
@@ -130,7 +130,7 @@
       return `<span class="dt-slot ${d ? '' : 'empty'} ${d && !d.seg.n ? 'miss' : ''}">${d ? esc(d.seg.label) : '·'}</span>`;
     }).join('');
     const note = s.phase !== 'throwing' && g.lastTurn?.note === 'bust' ? '<b class="dt-note bust">BUST</b>'
-      : g.mode === 'x01' || g.mode === 'drinking' ? `<b class="dt-note">${s.phase === 'throwing' ? g.turnScore : g.lastTurn?.total ?? ''}</b>` : '';
+      : g.mode === 'x01' || g.mode === 'rounds' ? `<b class="dt-note">${s.phase === 'throwing' ? g.turnScore : g.lastTurn?.total ?? ''}</b>` : '';
     return `<div class="dt-turn">${slots}${note}</div>`;
   }
 
@@ -229,30 +229,38 @@
     const g = s.game;
     if (g.mode === 'x01') return `${g.left[g.throwerId]} left`;
     if (g.mode === 'clock') return g.target[g.throwerId] === 21 ? 'Going for the bull' : `Going for ${g.target[g.throwerId]}`;
-    if (g.mode === 'drinking') return `Round ${g.round} of ${g.rounds}`;
+    if (g.mode === 'rounds') return `Round ${g.round} of ${g.rounds}`;
     return `${g.points[g.throwerId]} points`;
   }
 
   function middle(s) {
     const g = s.game;
-    if (s.phase === 'give') {
-      const what = '🏦 Your banked sips!';
-      return (g.winnerId ? `<div class="drink win dt-win"><div class="big">🎯 ${esc(name(g.winnerId))} wins!</div><div class="sips">Now everyone hands out what they banked</div></div>` : '') + PB.giveSips(s, { from: g.give.from, sips: g.give.sips, key: `dt:${g.round}:${g.throwerId}:${g.give.reason}:${g.give.sips}`, title: what });
-    }
     if (s.phase === 'roundEnd') {
       const r = g.roundEnd;
-      return `<div class="card dt-round"><h2>Round ${r.round} done</h2>
-        <p>${r.losers.length ? `Lowest: <b>${r.losers.map((id) => esc(name(id))).join(' & ')}</b> (${r.scores[r.losers[0]]}) drink${r.losers.length === 1 ? 's' : ''} ${PB.plural(g.sips, 'sip')}` : 'Nobody to beat this round'}</p>
+      const names = (ids) => ids.map((id) => esc(name(id))).join(' & ');
+      const lead = r.leaders.length ? `${r.round >= g.rounds ? 'Winner' : 'Leading'}: <b>${names(r.leaders)}</b> (${g.total[r.leaders[0]] || 0})` : '';
+      return `<div class="card dt-round"><h2>Round ${r.round} of ${g.rounds} done</h2>
+        ${r.best.length ? `<p>Best round: <b>${names(r.best)}</b> (${r.scores[r.best[0]]})</p>` : ''}
+        ${lead ? `<p>${lead}</p>` : ''}
         ${PB.timer()}</div>`;
     }
     return '';
+  }
+
+  // How the winner won, under their name.
+  function winLine(g) {
+    const id = g.winnerId;
+    if (g.mode === 'rounds') return `Highest total after ${g.rounds} rounds: ${g.total[id] || 0}`;
+    if (g.mode === 'x01') return `First to check out from ${g.start}`;
+    if (g.mode === 'clock') return 'First round the clock';
+    return `Closed the lot, with ${g.points[id] || 0} points`;
   }
 
   function overScreen(s, { tv = false } = {}) {
     const g = s.game;
     return `
       <div class="drink win dt-win"><div class="big">🎯 ${g.winnerId === s.me && !PB.passAndPlay ? 'You win!' : `${esc(name(g.winnerId))} wins!`}</div>
-        <div class="sips">Everyone else drinks ${PB.plural(g.sips, 'sip')}</div></div>
+        <div class="sips">${esc(winLine(g))}</div></div>
       ${tv || s.tv ? '' : board(s)}
       ${tv ? scores(s).replace('card dt-scores', 'card dt-final') : scores(s)}
       ${tv ? '' : PB.feed(5)}`;
@@ -264,7 +272,7 @@
     const thrower = g.throwerId === s.me && s.phase === 'throwing' && !PB.isTV;
     // With a TV, the board is on the TV; phones keep the throwing pad and the scores.
     const showBoard = PB.isTV || !s.tv;
-    const turn = s.phase === 'give' ? PB.turn(g.give.from, g.give.from === s.me ? 'Hand out your sips' : 'Handing out sips') : PB.turn(g.throwerId, subtitle(s));
+    const turn = PB.turn(g.throwerId, subtitle(s));
     return `
       ${turn}
       ${showBoard ? board(s) : ''}
@@ -279,7 +287,7 @@
   // redrawing everything (which would also interrupt the thrower's drag).
   let lastKey = '';
   function keyOf(s) {
-    return JSON.stringify([s.phase, s.tv, PB.landscape(), { ...s.game, aim: null }, s.players.map((p) => [p.id, p.connected, p.drinks])]);
+    return JSON.stringify([s.phase, s.tv, PB.landscape(), { ...s.game, aim: null }, s.players.map((p) => [p.id, p.connected])]);
   }
 
   PB.register('darts', {
@@ -293,7 +301,7 @@
     stage: '.dt-board',
     // On the TV: no table, just a big board with the scores down the left.
     tvTable: false,
-    tvStage: '.dt-board, .dt-turn, .dt-wait, .give-wait, .dt-round, .dt-scores, .drink',
+    tvStage: '.dt-board, .dt-turn, .dt-wait, .dt-round, .dt-scores, .drink',
     tvLeft: '.dt-scores, .dt-round',
     // At the end, the TV shows the winner and the final scores in the middle.
     tv(s) {
@@ -302,7 +310,7 @@
     },
     // The general rules, plus the ones for this mode.
     tvRules(s, rules) {
-      const mode = { drinking: 'Drinking darts', x01: '301/501', clock: 'Around the clock', cricket: 'Cricket' }[s.game.mode];
+      const mode = { rounds: 'Rounds', x01: '301/501', clock: 'Around the clock', cricket: 'Cricket' }[s.game.mode];
       return rules.filter((r, i) => i < 2 || r.startsWith(mode));
     },
     // Thunk: a dart hit the board (or the wall).

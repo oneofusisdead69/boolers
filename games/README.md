@@ -19,6 +19,9 @@ module.exports = {
   rules: ['Short reminders,', 'shown on the TV.'],
   minPlayers: 2,
   order: 5,                  // position in the lobby list
+  menu: 'notBool',           // optional: in the (Not) Bool Games menu (group games, not about drinking).
+                             // Points only there: no ctx.drink, no sips to give, no bets in sips, no
+                             // tab; the phones hide the 🍺 Tab button and the TV the drinks leaderboard.
 
   // Optional: rule variants the host picks in the lobby.
   options: [
@@ -114,6 +117,8 @@ be listed in `LIB` there, and use nothing Node-only.
     tvBanner: '.my-winner',   // optional: parts to put in a banner right across the TV
     tvRules(s, rules) {},     // optional: which rules the TV shows (e.g. only this mode's)
     tvFront(s, playerId) {},  // optional: HTML put on the TV's table in front of that player (their dice…)
+    tvBoard(s) {},            // optional, (Not) Bool games: the TV sidebar's scores in place of the drinks
+                              // leaderboard, { title, rows: [{ id, value, note }] } best first; none, no board
   });
 })();
 ```

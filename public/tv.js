@@ -307,14 +307,28 @@ function placeSeats() {
   });
 }
 
+// The leaderboard at the top of the sidebar: the drinks, in the Bool Games. A (Not) Bool game
+// isn't about drinking, so it shows the game's own scores instead (its screens' tvBoard(s):
+// { title, rows: [{ id, value, note }] }, best first), or nothing if it has no tvBoard (its
+// scores are on the TV already).
+function leaderboard(s, game) {
+  if (game?.menu === 'notBool') {
+    const own = PB.screens[s.gameType]?.tvBoard?.(s);
+    if (!own?.rows?.length) return '';
+    return `<div class="card tv-board"><h2>${esc(own.title)}</h2><ol>${own.rows.map((r) => `
+      <li>${PB.avatar(r.id, 'sm')}<span>${esc(PB.state.players.find((p) => p.id === r.id)?.name ?? '?')}</span><b>${esc(String(r.value))}</b><small>${esc(r.note || '')}</small></li>`).join('')}</ol></div>`;
+  }
+  const board = s.players.slice().sort((a, b) => b.drinks - a.drinks || (b.total || 0) - (a.total || 0));
+  return `<div class="card tv-board"><h2>🍺 Leaderboard</h2><ol>${board.map((p) => `
+      <li>${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}</span><b>${p.drinks}</b><small>${p.total || 0} tonight</small></li>`).join('')}</ol></div>`;
+}
+
 function sidebar(s) {
   const game = s.games.find((x) => x.id === s.gameType);
   // A game can pick the rules that apply to how it's being played (e.g. the darts mode).
   const rules = PB.screens[s.gameType]?.tvRules?.(s, game?.rules || []) || game?.rules || [];
-  const board = s.players.slice().sort((a, b) => b.drinks - a.drinks || (b.total || 0) - (a.total || 0));
   return `
-    <div class="card tv-board"><h2>🍺 Leaderboard</h2><ol>${board.map((p) => `
-      <li>${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}</span><b>${p.drinks}</b><small>${p.total || 0} tonight</small></li>`).join('')}</ol></div>
+    ${leaderboard(s, game)}
     ${rules.length ? `<div class="card tv-rules-card"><h2>📜 ${esc(game.name)}</h2><ul class="tv-rules">${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
     ${PB.feed(5)}`;
 }

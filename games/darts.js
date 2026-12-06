@@ -2,21 +2,20 @@
 // flick: a crooked flick pulls the dart sideways, and too soft or too hard drops it low or sends it
 // high. The board is on everyone's phone, or on the TV if there is one.
 //
-// Modes:
-//   Drinking darts  rounds of 3 darts; lowest score each round drinks, bulls bank sips to hand out at the end.
-//   301 / 501       count down to exactly zero (optionally finishing on a double). Bust and drink.
-//   Around the clock  hit 1 to 20 in order, then the bull. A turn with no hits drinks.
-//   Cricket         close 15–20 and the bull; score on numbers others haven't closed.
-// Everywhere: missing the board is a sip.
+// Modes (points only: Darts is in the (Not) Bool menu, nobody drinks):
+//   Rounds          a set number of rounds of 3 darts; the highest total at the end wins.
+//   301 / 501       count down to exactly zero (optionally finishing on a double). Bust and the
+//                   turn doesn't count. First to zero wins.
+//   Around the clock  hit 1 to 20 in order, then the bull. First round wins.
+//   Cricket         close 15–20 and the bull; score on numbers others haven't closed. Close them
+//                   all with the most points to win.
 //
 // Board coordinates: the centre is (0, 0) and the outside of the double ring is radius 1, with
 // y pointing down (like the screen).
 
 const { gauss, clamp } = require('../lib/random');
-const { pickHuman } = require('../lib/bots');
 const { optionValues } = require('../lib/options');
 const { isActive } = require('../lib/turns');
-const giving = require('../lib/give');
 
 // Clockwise from the top.
 const SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
@@ -61,7 +60,7 @@ const active = (room, ctx, g) => g.order.filter((id) => ctx.turns.isActive(room,
 const others = (room, ctx, g, me) => active(room, ctx, g).filter((id) => id !== me);
 
 function initScores(g, id) {
-  if (g.mode === 'drinking') g.total[id] ??= 0;
+  if (g.mode === 'rounds') g.total[id] ??= 0;
   if (g.mode === 'x01') g.left[id] ??= g.start;
   if (g.mode === 'clock') g.target[id] ??= 1;
   if (g.mode === 'cricket') {
@@ -86,34 +85,6 @@ function win(room, ctx, id) {
   g.winnerId = id;
   g.phase = 'over';
   ctx.log(room, `🏆 ${ctx.name(room, id)} wins Darts`);
-  for (const other of others(room, ctx, g, id)) ctx.drink(room, other, g.sips, `${ctx.name(room, id)} won`);
-  // Everything banked during the game is handed out now, one player at a time.
-  g.gives = g.order.filter((pid) => g.bank[pid] > 0).map((pid) => ({ from: pid, sips: g.bank[pid], reason: 'their darts winnings' }));
-  payout(room, ctx);
-}
-
-// Sips won mid-game (bulls, tons) go in the bank, to hand out at the end.
-function bankSips(room, ctx, id, sips, reason) {
-  const g = room.game;
-  g.bank[id] = (g.bank[id] || 0) + sips;
-  ctx.log(room, `🏦 ${ctx.name(room, id)} banks ${sips} sip${sips === 1 ? '' : 's'} for ${reason}`);
-}
-
-// After the winner: each player with sips in the bank hands them out, then the game's over.
-function payout(room, ctx) {
-  const g = room.game;
-  if (g.phase === 'give') ctx.clearTimer(room); // that one's handed out: its clock stops
-  const give = g.gives.find((x) => ctx.turns.isActive(room, x.from));
-  if (give) {
-    g.give = give;
-    g.gives = g.gives.filter((x) => x !== give);
-    g.phase = 'give';
-    giveClock(room, ctx);
-    return;
-  }
-  g.gives = [];
-  g.give = null;
-  g.phase = 'over';
 }
 
 // After a turn: the next thrower.
@@ -123,18 +94,6 @@ function afterTurn(room, ctx) {
   nextThrower(room, ctx);
 }
 
-// Nobody waits forever on a giver: when the clock's up, or the host skips, theirs go out at random.
-function giveClock(room, ctx) {
-  const g = room.game;
-  const give = g.give;
-  giving.clock(room, ctx, () => g.phase === 'give' && g.give === give && autoGive(room, ctx));
-}
-function autoGive(room, ctx, skipped = false) {
-  const g = room.game;
-  giving.auto(room, ctx, g.give.from, g.give.sips, g.give.reason, { skipped });
-  payout(room, ctx);
-}
-
 function nextThrower(room, ctx) {
   const g = room.game;
   const current = thrower(g);
@@ -142,20 +101,27 @@ function nextThrower(room, ctx) {
   if (!next) return;
   const wrapped = g.order.indexOf(next) <= g.order.indexOf(current);
   g.turnIdx = g.order.indexOf(next);
-  if (wrapped && g.mode === 'drinking') return endRound(room, ctx);
+  if (wrapped && g.mode === 'rounds') return endRound(room, ctx);
   if (wrapped) g.round += 1;
   startTurn(room, ctx);
 }
 
-// Drinking darts: the lowest score this round drinks.
+// Rounds: everyone's thrown, so the round's scores go on the totals. Whoever threw the most this
+// round gets a mention; after the last round the highest total wins.
 function endRound(room, ctx) {
   const g = room.game;
   const played = Object.keys(g.roundScores).filter((id) => ctx.player(room, id));
-  const low = Math.min(...played.map((id) => g.roundScores[id]));
-  const losers = played.filter((id) => g.roundScores[id] === low);
+  const high = Math.max(...played.map((id) => g.roundScores[id]));
+  const best = played.filter((id) => g.roundScores[id] === high);
   for (const id of played) g.total[id] = (g.total[id] || 0) + g.roundScores[id];
-  if (played.length > 1) for (const id of losers) ctx.drink(room, id, g.sips, `lowest score in round ${g.round}`);
-  g.roundEnd = { round: g.round, scores: { ...g.roundScores }, losers: played.length > 1 ? losers : [] };
+  const ids = active(room, ctx, g);
+  const top = Math.max(...ids.map((id) => g.total[id] || 0));
+  g.roundEnd = {
+    round: g.round,
+    scores: { ...g.roundScores },
+    best: played.length > 1 && high > 0 ? best : [],
+    leaders: ids.filter((id) => (g.total[id] || 0) === top),
+  };
   g.phase = 'roundEnd';
   ctx.setTimer(room, ROUND_PAUSE, () => {
     if (g.rounds && g.round >= g.rounds) {
@@ -173,18 +139,11 @@ function endRound(room, ctx) {
 function endTurn(room, ctx, note = '') {
   const g = room.game;
   const me = thrower(g);
-  if (g.mode === 'clock' && !g.hits && note !== 'won') {
-    ctx.drink(room, me, g.sips, 'no hits on the clock');
+  if ((g.mode === 'x01' || g.mode === 'rounds') && note !== 'bust' && g.turnScore >= 100) {
+    ctx.log(room, `💯 ${ctx.name(room, me)} scored ${g.turnScore === 180 ? 'ONE HUNDRED AND EIGHTY' : g.turnScore}!`);
   }
-  if (g.mode === 'cricket' && !g.hits && note !== 'won') {
-    ctx.drink(room, me, g.sips, 'no marks');
-  }
-  if (g.mode === 'x01' && note !== 'bust' && g.turnScore >= 100) {
-    bankSips(room, ctx, me, g.sips, `a ton (${g.turnScore})`);
-    ctx.log(room, `💯 ${ctx.name(room, me)} scored ${g.turnScore}!`);
-  }
-  if (g.mode === 'drinking') g.roundScores[me] = g.turnScore;
-  if ((g.mode === 'drinking' || g.mode === 'x01') && note !== 'bust' && g.turnScore >= 60) {
+  if (g.mode === 'rounds') g.roundScores[me] = g.turnScore;
+  if ((g.mode === 'rounds' || g.mode === 'x01') && note !== 'bust' && g.turnScore >= 60) {
     ctx.highlight(room, 'dartsBest', me, g.turnScore, `🎯 ${ctx.name(room, me)} threw ${g.turnScore} in one turn of darts`);
   }
   g.lastTurn = { id: me, darts: g.darts, total: g.turnScore, note };
@@ -197,12 +156,8 @@ function endTurn(room, ctx, note = '') {
 function apply(room, ctx, me, seg) {
   const g = room.game;
   const v = value(seg);
-  if (g.mode === 'drinking') {
+  if (g.mode === 'rounds') {
     g.turnScore += v;
-    if (seg.n === 25) {
-      const sips = seg.m === 2 ? g.sips * 2 : g.sips;
-      bankSips(room, ctx, me, sips, seg.m === 2 ? 'a bullseye' : 'the 25');
-    }
   } else if (g.mode === 'x01') {
     const left = g.left[me] - v;
     const finishOk = !g.doubleOut || seg.m === 2;
@@ -210,7 +165,6 @@ function apply(room, ctx, me, seg) {
       g.left[me] = g.turnStart;
       g.turnScore = 0;
       ctx.log(room, `💥 ${ctx.name(room, me)} bust`);
-      ctx.drink(room, me, g.sips, 'bust');
       return 'bust';
     }
     g.left[me] = left;
@@ -236,9 +190,6 @@ function apply(room, ctx, me, seg) {
         g.marks[me][seg.n] += 1;
         if (g.marks[me][seg.n] === 3) {
           ctx.log(room, `🔒 ${ctx.name(room, me)} closed ${label}`);
-          for (const id of others(room, ctx, g, me)) {
-            if (g.marks[id][seg.n] < 3) ctx.drink(room, id, 1, `${ctx.name(room, me)} closed ${label}`);
-          }
         }
       } else if (others(room, ctx, g, me).some((id) => g.marks[id][seg.n] < 3)) {
         g.points[me] += seg.n;
@@ -265,7 +216,7 @@ function flick(skill) {
 // The middle of a segment to aim at: number n (or 25 for the bull) times m.
 function spotFor(n, m) {
   if (n === 25) return m === 2 ? { x: 0, y: 0 } : { x: 0, y: -(RINGS.bull + RINGS.outerBull) / 2 };
-  // Singles: the inner single, well away from the edge of the board (a miss is a sip).
+  // Singles: the inner single, well away from the edge of the board (a miss scores nothing).
   const r = m === 3 ? (RINGS.tripleIn + RINGS.tripleOut) / 2 : m === 2 ? (RINGS.doubleIn + 1) / 2 : (RINGS.outerBull + RINGS.tripleIn) / 2;
   const a = (SECTORS.indexOf(n) * 18 * Math.PI) / 180;
   return { x: Math.sin(a) * r, y: -Math.cos(a) * r };
@@ -303,15 +254,16 @@ function cricketTarget(room, ctx, g, me) {
 module.exports = {
   id: 'darts',
   name: 'Darts',
-  description: 'Flick darts at the board from your phone. Drinking darts, 301/501, around the clock or cricket.',
-  // A reminder of the rules, shown on the TV.
+  description: 'Flick darts at the board from your phone. Rounds, 301/501, around the clock or cricket.',
+  // A reminder of the rules, shown on the TV. (Each mode's line starts with its name: see tvRules
+  // in public/games/darts.js.)
   rules: [
     'Drag to aim, then flick up to throw. A crooked or too-soft flick goes astray.',
-    'Three darts a turn. Missing the board is a sip.',
-    'Drinking darts: lowest score each round drinks. Bull banks double, 25 banks sips: handed out at the end.',
-    '301/501: hit exactly zero. Bust and drink. A ton (100+) banks sips: handed out at the end.',
-    'Around the clock: 1 to 20, then the bull. No hits in a turn? Drink.',
-    'Cricket: close 15–20 and the bull. Close one and everyone still open drinks.',
+    'Three darts a turn. Missing the board scores nothing.',
+    'Rounds: add up your darts each round. Highest total after the last round wins.',
+    '301/501: hit exactly zero to win. Go past it (bust) and the turn doesn\'t count.',
+    'Around the clock: 1 to 20, then the bull. First round the clock wins.',
+    'Cricket: close 15–20 and the bull. Hit a number you\'ve closed (and someone else hasn\'t) to score. Close them all with the most points to win.',
   ],
   // Best played with a TV in the room (the board), so the game list says so.
   bestWithTv: true,
@@ -322,18 +274,17 @@ module.exports = {
     {
       id: 'mode',
       label: 'Game',
-      default: 'drinking',
+      default: 'rounds',
       choices: [
-        { value: 'drinking', label: 'Drinking darts' },
+        { value: 'rounds', label: 'Rounds: highest total' },
         { value: 301, label: '301' },
         { value: 501, label: '501' },
         { value: 'clock', label: 'Around the clock' },
         { value: 'cricket', label: 'Cricket' },
       ],
     },
-    { id: 'rounds', label: 'Rounds', showIf: { mode: ['drinking'] }, default: 5, choices: [3, 5, 10].map((n) => ({ value: n, label: `${n}` })) },
+    { id: 'rounds', label: 'Rounds', showIf: { mode: ['rounds'] }, default: 5, choices: [3, 5, 10].map((n) => ({ value: n, label: `${n}` })) },
     { id: 'doubleOut', label: 'Finish on a double', showIf: { mode: [301, 501] }, default: false, choices: [{ value: false, label: 'No' }, { value: true, label: 'Yes' }] },
-    { id: 'sips', label: 'Sips', default: 2, choices: [1, 2, 3].map((n) => ({ value: n, label: `${n}` })) },
     {
       id: 'wobble',
       label: 'Aim',
@@ -359,7 +310,6 @@ module.exports = {
       start: x01 ? o.mode : null,
       doubleOut: x01 && o.doubleOut,
       rounds: o.rounds,
-      sips: o.sips,
       wobble: o.wobble,
       hard: o.hard,
       order,
@@ -372,9 +322,6 @@ module.exports = {
       target: {},
       marks: {},
       points: {},
-      bank: {},
-      gives: [],
-      give: null,
       lastTurn: null,
       winnerId: null,
     });
@@ -399,27 +346,17 @@ module.exports = {
       const seg = score(at.x, at.y);
       g.aim = aim;
       g.darts.push({ x: at.x, y: at.y, seg, angle, speed });
-      if (!seg.n) ctx.drink(room, me, 1, 'missed the board');
       const result = apply(room, ctx, me, seg);
       if (result === 'won') endTurn(room, ctx, 'won');
       else if (result === 'bust') endTurn(room, ctx, 'bust');
       else if (g.darts.length >= 3) endTurn(room, ctx);
-    } else if (action.type === 'give' && g.phase === 'give' && g.give?.from === me) {
-      // All to one person ({ targetId }) or split ({ alloc }): see lib/give.js.
-      if (giving.give(room, ctx, me, action, g.give.sips, g.give.reason)) payout(room, ctx);
-    } else if (action.type === 'skipGive' && g.phase === 'give' && me === room.hostId) {
-      autoGive(room, ctx, true);
     }
   },
 
   // A bot throws on its turn at what's worth going for in this mode (good ones go for trebles,
-  // bad ones the bigger singles), and hands out its banked sips at the end.
+  // bad ones the bigger singles).
   bot(room, me, ctx, skill) {
     const g = room.game;
-    if (g.phase === 'give' && g.give?.from === me.id) {
-      const targetId = pickHuman(room, me.id);
-      return targetId ? { type: 'give', targetId } : null;
-    }
     if (g.phase !== 'throwing' || thrower(g) !== me.id) return null;
     const good = skill >= 0.5;
     let target = good ? [20, 3] : [20, 1];
@@ -433,25 +370,21 @@ module.exports = {
     return { type: 'throw', ...spotFor(...target), ...flick(skill) };
   },
 
-  // A thrower or giver who leaves doesn't hold up the game.
+  // A thrower who leaves doesn't hold up the game.
   check(room, ctx) {
     const g = room.game;
     if (g.phase === 'throwing' && !ctx.turns.isActive(room, thrower(g))) {
       g.lastTurn = null;
       nextThrower(room, ctx);
-    } else if (g.phase === 'give' && !ctx.turns.isActive(room, g.give.from)) {
-      payout(room, ctx);
-    } else if (g.phase === 'give' && !room.timer) {
-      giveClock(room, ctx); // (lost in a restart)
     } else if (g.phase === 'turnEnd' && !room.timer) {
       afterTurn(room, ctx);
     }
   },
 
-  // The thrower, or whoever's handing out sips. Between turns and rounds it's on the clock.
+  // The thrower. Between turns and rounds it's on the clock.
   waitingOn(room) {
     const g = room.game;
-    const id = g.phase === 'throwing' ? thrower(g) : g.phase === 'give' ? g.give?.from : null;
+    const id = g.phase === 'throwing' ? thrower(g) : null;
     return id && isActive(room, id) ? [id] : [];
   },
 
@@ -471,17 +404,14 @@ module.exports = {
       doubleOut: g.doubleOut,
       rounds: g.rounds,
       round: g.round,
-      sips: g.sips,
       wobble: g.wobble,
       hard: g.hard,
       throwerId: id,
-      turnId: g.phase === 'throwing' ? id : g.phase === 'give' ? g.give.from : null,
+      turnId: g.phase === 'throwing' ? id : null,
       darts: g.darts,
       aim: g.aim,
       turnScore: g.turnScore,
       lastTurn: g.lastTurn,
-      give: g.phase === 'give' ? g.give : null,
-      bank: g.bank || {},
       total: g.total,
       roundScores: g.roundScores,
       roundEnd: g.roundEnd,
@@ -497,7 +427,6 @@ module.exports = {
 
   score,
   land,
-  __payout: payout,
   PERFECT,
   SECTORS,
   RINGS,

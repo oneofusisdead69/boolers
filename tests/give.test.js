@@ -52,20 +52,6 @@ test('Quarters: a sink can be split; a quiet shooter has theirs go out at random
   t.cleanup();
 });
 
-test('Darts: an end-of-game give waits on the clock, then goes out at random and the game ends', () => {
-  const t = setup(require('../games/darts'), 3, { mode: 'drinking', sips: 2 });
-  const g = t.room.game;
-  g.gives.push({ from: 'p0', sips: 4, reason: 'their darts winnings' });
-  require('../games/darts').__payout(t.room, t.ctx); // (as the winner's crowned)
-  assert.strictEqual(g.phase, 'give');
-  assert.strictEqual(t.room.deadline > Date.now(), true, 'phones show the countdown');
-  t.fireTimer();
-  assert.strictEqual(g.phase, 'over');
-  assert.strictEqual(sum(t.drinks()), 4);
-  assert.strictEqual(t.drinks()[0], 0, 'never to the giver');
-  t.cleanup();
-});
-
 test('Kings Cup 2: split between two, mates drink along, and the clock hands them out', () => {
   const game = require('../games/kingsCup');
   const t = setup(game, 3);
