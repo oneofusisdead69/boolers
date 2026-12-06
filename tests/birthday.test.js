@@ -115,10 +115,10 @@ test('the birthday perk: one more sip to hand out, in the Bool Games only', () =
   assert.deepStrictEqual(giveIn('quarters', 'p2').drinks(), [0, 2, 0]);
   assert.deepStrictEqual(giveIn('quarters', null).drinks(), [0, 2, 0]);
   assert.deepStrictEqual(giveIn('quarters', 'p0', { style: 'tavern' }).drinks(), [0, 2, 0]);
-  // Darts is a (Not) Bool game: no perk there.
+  // Darts is a (Not) Bool game: no sips handed out at all there, so no perk either.
   assert.strictEqual(require('../games/darts').menu, 'notBool');
   t = giveIn('darts', 'p0');
-  assert.deepStrictEqual(t.drinks(), [0, 2, 0]);
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
   assert.ok(!t.room.feed.some((f) => f.text.startsWith('🎂')));
 });
 

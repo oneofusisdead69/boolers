@@ -44,6 +44,12 @@ for (const id of ids) {
         const { t, moves } = play(game, players, skill);
         assert.ok(moves > 5, `${game.name}: the bots made moves (${players} bots at ${skill})`);
         assert.ok(t.room.game.phase === 'over' || moves > 40, `${game.name}: the game got somewhere (${players} bots at ${skill}: phase ${t.room.game.phase}, ${moves} moves)`);
+        // A (Not) Bool game is points only: nobody drinks, nobody's tab moves.
+        if (game.menu === 'notBool') {
+          assert.deepStrictEqual(t.drinks(), t.room.players.map(() => 0), `${game.name}: nobody drank`);
+          assert.ok(t.room.players.every((p) => !p.total && !p.finished), `${game.name}: nobody's tab moved`);
+          assert.ok(!t.events.some((e) => e.event === 'drink'), `${game.name}: no drink alerts`);
+        }
       }
     }
   });

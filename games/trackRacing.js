@@ -1,8 +1,9 @@
 // Track Racing: arcade racing. The TV shows the whole track from above, Micro Machines style;
 // each phone shows the race from its own car (first person, a chase cam behind it) and is the
-// steering wheel: tilt it to steer, hold the pedals to go and stop. Before each race everyone bets sips on a car (anyone's, their own
-// included), as in Horse Race: losers drink their bet, winners hand out theirs. Last place can
-// drink extra.
+// steering wheel: tilt it to steer, hold the pedals to go and stop. It's points only (Track Racing
+// is in the (Not) Bool menu): each race scores by finishing place (10, 7, 5, 3, 2, 1), plus a point
+// for the fastest lap, and the points add up over a championship of a few races (or as many as the
+// host likes). The most points at the end is the champion.
 //
 // The server runs the race: phones send what their driver is doing ({ type: 'drive', steer, gas,
 // brake }, a few times a second and only when it changes), and a fixed-step simulation moves the
@@ -13,7 +14,6 @@
 // Bots drive inside the simulation (their bot() is far too slow to steer with): each step their
 // pedals and wheel come from the track ahead, steadier and faster the better the bot.
 
-const betting = require('../lib/betting');
 const { LEVELS } = require('../lib/bots');
 const { shuffle, pick, clamp, steady } = require('../lib/random');
 const { optionValues } = require('../lib/options');
@@ -240,8 +240,8 @@ const turnRate = (speed) => CAR.turn * clamp(Math.abs(speed) / 60, 0, 1) * (1 - 
 const carOf = (g, id) => g.cars.find((c) => c.id === id);
 
 // ---------- Cars ----------
-// What each car looks like is up to its driver (a 🔧 panel on the phone while the bets go on, or
-// after a race): the body, the paint (their own colour unless they pick another), a stripe in a
+// What each car looks like is up to its driver (a 🔧 panel on the phone on the grid, or after a
+// race): the body, the paint (their own colour unless they pick another), a stripe in a
 // second colour, and one extra on it. Purely for show: every car has the same circle to bump with
 // and the same handling. Kept per player for the whole game, so it lasts from race to race.
 const BODIES = ['sports', 'pickup', 'van', 'buggy', 'hotrod', 'trolley'];
@@ -321,11 +321,11 @@ const party = (room) => room.style === 'birthday';
 // Track Racing at the Space lounge is an easter egg (EGGS in lib/roomStyles.js: 'space:trackRacing'
 // is the spaceRainbow look): the track floats among the stars, a glowing rainbow, with no walls
 // and no grass. Drive off its edge and you fall: you're dropped back on at the nearest point of
-// the road, stopped, for a moment (`respawn`), and you drink a sip (not more often than every
-// `cooldown` seconds, so a bad patch can't run up a tab). The server decides who falls: the
-// screens only show it (flag 16 while a car's being put back, and who fell in each 'cars').
+// the road, stopped, for a moment (`respawn`): it costs you time, nothing else. The server decides
+// who falls: the screens only show it (flag 16 while a car's being put back, and who fell in each
+// 'cars').
 const RAINBOW_ROOM = 'space';
-const RAINBOW = { respawn: 1.2, cooldown: 10, sips: 1 };
+const RAINBOW = { respawn: 1.2 };
 const rainbow = (room) => room.style === RAINBOW_ROOM;
 
 // The car's gone over the edge: back on the road at the nearest point, facing the way round.
@@ -338,7 +338,7 @@ function fall(g, tr, c, at) {
   c.drift = false;
   c.respawn = RAINBOW.respawn;
   c.falls = (c.falls || 0) + 1;
-  c.fell = true; // (the tick sees to the sip)
+  c.fell = true; // (the tick tells the screens)
   if (c.bot) { c.bot.stuck = 0; c.bot.backing = 0; c.bot.slip = 0; }
 }
 
@@ -371,7 +371,8 @@ function gridCars(room, g) {
       finished: null, // race time, once over the line
       honkAt: -99,
       respawn: 0, // Rainbow Road: seconds till it's back in the race after a fall
-      drankAt: -99, // ...and when it last drank for one
+      lapAt: 0, // race time it started this lap
+      best: null, // its fastest lap
       bot: null, // a bot's driving state
     };
   });
@@ -390,29 +391,18 @@ function newRace(room, ctx) {
   g.count = 0;
   g.result = null;
   g.firstIn = null;
-  g.last = null;
   g.bumps = [];
   g.honks = [];
   g.rainbow = rainbow(room);
   g.weather = pickWeather(room);
   g.falls = [];
-  betting.reset(g);
-  // Everyone starts with the least bet on their own car, already placed: change it if you like.
-  g.autoBets = {};
-  for (const id of g.racers) autoBet(g, id);
-  g.bettingAt = Date.now();
-  g.phase = 'betting';
+  g.gridAt = Date.now();
+  g.phase = 'grid';
   const wx = WEATHERS[g.weather];
   const name = trackOf(g.trackId).name;
-  if (g.rainbow) ctx.log(room, `🌈 Rainbow Road: ${name}, floating among the stars. No walls: fall off and you drink!`);
+  if (g.rainbow) ctx.log(room, `🌈 Rainbow Road: ${name}, floating among the stars. No walls: fall off and you lose time!`);
   else if (spooky(room) && SPOOKY_WEATHER[g.weather]) ctx.log(room, SPOOKY_WEATHER[g.weather].replace('{track}', name));
   else ctx.log(room, `${wx.emoji} ${wx.label} at ${name}: ${wx.says}`);
-}
-
-// A racer's bet before they've made one: a sip (the least there is) on themselves.
-function autoBet(g, id) {
-  if (g.bets[id] || !betting.bet(g, id, id, 1, g.racers)) return;
-  (g.autoBets ||= {})[id] = true;
 }
 
 function countdown(room, ctx) {
@@ -635,7 +625,7 @@ function collide(g) {
 
 // The cars, as they go out to every screen each tick: [x, y, heading, flags, place, lap].
 // Flags: 1 drifting, 2 on the grass, 4 finished, 8 braking, 16 being put back after a fall (Rainbow
-// Road). `f`: who fell this tick, [id, 1 if they drink for it].
+// Road). `f`: the ids of who fell off this tick.
 function snapshot(g) {
   const order = standings(g);
   return {
@@ -680,6 +670,11 @@ function tick(room, ctx) {
     for (let k = 0; k < SUBSTEPS; k++) {
       for (const c of g.cars) {
         const what = moveCar(g, tr, c, DT / SUBSTEPS);
+        if (what === 'lap' || what === 'finish') {
+          const lap = g.t - c.lapAt;
+          c.lapAt = g.t;
+          if (c.best == null || lap < c.best) c.best = lap;
+        }
         if (what === 'finish') {
           c.finished = g.t;
           news = true;
@@ -689,16 +684,9 @@ function tick(room, ctx) {
           ctx.log(room, `${icon} ${ctx.name(room, c.id)} finishes ${ordinal(place)} (${g.t.toFixed(1)}s)`);
         }
         if (c.fell) {
-          // Off Rainbow Road: a sip, unless they've only just had one for it.
+          // Off Rainbow Road: the screens show it (it's cost them the time to be put back).
           c.fell = false;
-          const drinks = g.t - c.drankAt >= RAINBOW.cooldown;
-          if (drinks) {
-            c.drankAt = g.t;
-            ctx.drink(room, c.id, RAINBOW.sips, 'fell off Rainbow Road');
-            g.drank[c.id] = (g.drank[c.id] || 0) + RAINBOW.sips;
-            news = true;
-          }
-          g.falls.push([c.id, drinks ? 1 : 0]);
+          g.falls.push(c.id);
         }
       }
       collide(g);
@@ -721,50 +709,60 @@ function tick(room, ctx) {
 
 const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
 
+// Points for each place in a race (1st, 2nd…; nothing further back, or for not finishing), and
+// one more for the fastest lap.
+const POINTS = [10, 7, 5, 3, 2, 1];
+const FASTEST_LAP = 1;
+
+// The championship table, best first: points, then race wins, then the last race's order.
+function table(g) {
+  const ids = Object.keys(g.points);
+  const last = g.lastOrder || [];
+  const at = (id) => (last.includes(id) ? last.indexOf(id) : last.length);
+  return ids.sort((a, b) => g.points[b] - g.points[a] || (g.wins[b] || 0) - (g.wins[a] || 0) || at(a) - at(b));
+}
+
 function finish(room, ctx) {
   const g = room.game;
   ctx.clearTimer(room);
   const order = standings(g);
-  g.result = order.map((id) => ({ id, time: carOf(g, id).finished }));
+  // The fastest lap of the race, by anyone who finished.
+  const laps = g.cars.filter((c) => c.finished != null && c.best != null);
+  const fastest = laps.length ? laps.reduce((a, b) => (b.best < a.best ? b : a)).id : null;
+  g.result = order.map((id, i) => {
+    const c = carOf(g, id);
+    const done = c.finished != null;
+    const pts = (done ? POINTS[i] || 0 : 0) + (id === fastest ? FASTEST_LAP : 0);
+    g.points[id] = (g.points[id] || 0) + pts;
+    return { id, time: c.finished, best: c.best, pts, fastest: id === fastest };
+  });
+  g.fastest = fastest;
   g.lastOrder = order;
   const winner = order[0];
   g.wins[winner] = (g.wins[winner] || 0) + 1;
   ctx.log(room, spooky(room) ? `🎃 ${ctx.name(room, winner)} wins race ${g.race}, and escapes the graveyard alive!` : harvest(room) ? `🥧 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of pie!` : party(room) ? `🎂 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of cake!` : `🏆 ${ctx.name(room, winner)} wins race ${g.race}!`);
   ctx.highlight(room, 'trackWin', winner, g.wins[winner], `🏎️ ${ctx.name(room, winner)} won ${g.wins[winner]} race${g.wins[winner] === 1 ? '' : 's'} at Track Racing`);
-  betting.settle(room, ctx, winner, (id) => `${ctx.name(room, id)}'s car`);
-  // The back marker drinks too (if that's on, and there was anyone to beat).
-  const last = order[order.length - 1];
-  if (g.lastSips && order.length >= 2 && ctx.player(room, last)) {
-    g.last = last;
-    ctx.drink(room, last, g.lastSips, 'came last');
-    g.drank[last] = (g.drank[last] || 0) + g.lastSips;
+  if (fastest) ctx.log(room, `⏱️ Fastest lap: ${ctx.name(room, fastest)} (${carOf(g, fastest).best.toFixed(1)}s), +${FASTEST_LAP}`);
+  // The last race of the championship: the champion is whoever has the most points.
+  if (g.races && g.race >= g.races) {
+    const top = table(g)[0];
+    g.winnerId = top;
+    g.phase = 'over';
+    ctx.log(room, `🏆 ${ctx.name(room, top)} is the champion, with ${g.points[top]} points!`);
+    return;
   }
+  g.phase = 'results';
 }
-
-// ---------- Bots ----------
-
-// Who a bot backs: a good bot backs the best driver it knows of (whoever's won most, or itself if
-// it's a Booler); a bad one picks anyone.
-function botPick(room, g, me, skill) {
-  if (Math.random() > skill) return pick(g.racers);
-  const best = g.racers.slice().sort((a, b) => (g.wins[b] || 0) - (g.wins[a] || 0) || skillOf(room, b) - skillOf(room, a))[0];
-  return best;
-}
-const skillOf = (room, id) => {
-  const p = room.players.find((x) => x.id === id);
-  return p?.bot ? LEVELS[p.bot]?.skill ?? 0.5 : 0.7;
-};
 
 module.exports = {
   id: 'trackRacing',
   name: 'Track Racing',
-  description: '🏎️ Arcade racing: the track on the TV, the view from your car on your phone, which is the steering wheel: tilt to steer. Bet sips on a car; losers drink, winners hand out.',
+  description: '🏎️ Arcade racing: the track on the TV, the view from your car on your phone, which is the steering wheel: tilt to steer. Points for every race; the most points wins the championship.',
   rules: [
-    'Bet sips on a car before each race: anyone\'s, even your own.',
     'Tilt your phone like a steering wheel. Right pedal goes, left pedal brakes (and reverses).',
     'Grass slows you down; walls bounce you back. Floor it into a corner to drift.',
-    'Losers drink their bet; winners hand out theirs (or double).',
-    'Last place drinks extra (if that\'s on).',
+    'Points each race: 10, 7, 5, 3, 2, 1 for the first six home, +1 for the fastest lap.',
+    'The most points after the last race is the champion.',
   ],
   minPlayers: 2,
   bestWithTv: true,
@@ -784,21 +782,22 @@ module.exports = {
         ...HARD_IDS.map((id) => ({ value: id, label: `🔥 ${TRACKS[id].name}` })),
       ],
     },
-    ...betting.options,
     {
-      id: 'lastSips',
-      label: 'Last place drinks',
-      default: 2,
-      choices: [{ value: 0, label: 'Nothing' }, { value: 1, label: '1 sip' }, { value: 2, label: '2 sips' }, { value: 3, label: '3 sips' }],
+      id: 'races',
+      label: 'Races',
+      default: 3,
+      choices: [1, 2, 3, 5].map((n) => ({ value: n, label: `${n}` })).concat({ value: 0, label: 'No limit' }),
     },
   ],
 
   start(room, ctx, options = {}) {
     Object.assign(room.game, {
       order: room.players.map((p) => p.id),
-      ...optionValues(module.exports.options, options), // laps, track, maxBet, multiplier, lastSips
+      ...optionValues(module.exports.options, options), // laps, track, races
       race: 0,
       wins: {},
+      points: Object.fromEntries(room.players.map((p) => [p.id, 0])), // the championship
+      winnerId: null,
       lastOrder: null,
       looks: {}, // id -> their car's look (see carLook), once they've picked one
     });
@@ -831,18 +830,12 @@ module.exports = {
       g.looks[me] = carLook(action);
       return undefined;
     }
-    if (action.type === 'bet' && g.phase === 'betting') {
-      if (betting.bet(g, me, action.car, action.sips, g.racers) && g.autoBets) delete g.autoBets[me];
-    } else if (action.type === 'startRace' && g.phase === 'betting' && host && Object.keys(g.bets).length) {
+    if (action.type === 'startRace' && g.phase === 'grid' && host && g.racers.length) {
       g.phase = 'countdown';
       g.count = 3;
-      g.rainbow = rainbow(room); // (the room may have changed while the bets went on)
+      g.rainbow = rainbow(room); // (the room may have changed while everyone was on the grid)
       ctx.setTimer(room, COUNT_MS, () => countdown(room, ctx));
-    } else if (action.type === 'give') {
-      betting.give(room, ctx, me, action.alloc, `${ctx.name(room, g.winner)} won`);
-    } else if (action.type === 'skipGive' && host) {
-      betting.skip(room, ctx); // (lib/give.js: don't wait on a winner who's gone quiet)
-    } else if (action.type === 'nextRace' && (g.phase === 'results' || g.phase === 'payout') && host) {
+    } else if (action.type === 'nextRace' && g.phase === 'results' && host) {
       newRace(room, ctx);
     }
     return undefined;
@@ -851,16 +844,15 @@ module.exports = {
   bot(room, me, ctx, skill) {
     const g = room.game;
     const host = room.hostId === me.id;
-    if (g.phase === 'betting') {
-      // A car of its own first (any old one), then its own bet in place of the one it was given.
-      const fresh = !g.bets[me.id] || g.autoBets?.[me.id];
-      if (!g.looks[me.id] && fresh) return { type: 'car', body: pick(BODIES), paint: Math.random() < 0.5 ? null : pick(PAINTS), stripe: Math.random() < 0.5 ? null : pick(PAINTS), extra: pick(EXTRAS) };
-      if (fresh) return { type: 'bet', car: botPick(room, g, me, skill), sips: betting.botSips(g.maxBet, skill) };
-      // (A bot host gives the people a while to change their bets, then goes.)
+    if (g.phase === 'grid') {
+      // A car of its own first (any old one).
+      if (!g.looks[me.id] && g.racers.includes(me.id)) return { type: 'car', body: pick(BODIES), paint: Math.random() < 0.5 ? null : pick(PAINTS), stripe: Math.random() < 0.5 ? null : pick(PAINTS), extra: pick(EXTRAS) };
+      if (!host) return null;
+      // (A bot host waits for the bots' cars, gives the people a while to pick theirs, then goes.)
       const players = ctx.connectedPlayers(room);
-      const botsBetting = players.some((p) => p.bot && (!g.bets[p.id] || g.autoBets?.[p.id]));
-      const peopleBetting = players.some((p) => !p.bot && g.autoBets?.[p.id]) && Date.now() - (g.bettingAt || 0) < 15000;
-      return host && !botsBetting && !peopleBetting ? { type: 'startRace' } : null;
+      if (players.some((p) => p.bot && g.racers.includes(p.id) && !g.looks[p.id])) return null;
+      const wait = players.some((p) => !p.bot) ? 15000 - (Date.now() - (g.gridAt || 0)) : 0;
+      return wait > 0 ? { type: '_wait', delay: wait } : { type: 'startRace' };
     }
     if (g.phase === 'race') {
       // A toot now and then: at whoever's in the way, or just because. The race doesn't broadcast
@@ -873,35 +865,25 @@ module.exports = {
       const near = g.cars.some((c) => c !== car && Math.hypot(c.x - car.x, c.y - car.y) < 60);
       return near || steady(me.id, g.race, Math.floor(g.t / 5)) < 0.5 ? { type: 'honk', delay: 300 } : later;
     }
-    if (g.phase === 'payout' && g.payout[me.id] && !g.payout[me.id].done) {
-      const alloc = betting.botAlloc(room, me.id, g.payout[me.id].total);
-      return alloc && { type: 'give', alloc };
-    }
     if (g.phase === 'results' && host) return { type: 'nextRace' };
     return null;
   },
 
-  check(room) {
-    betting.checkPayout(room);
-  },
-
-  // Betting and payout as in lib/betting.js. The countdown and the race run on the clock: drivers
-  // steer when they like, nobody waits on them.
+  // On the grid and between races it's the host's move (picking a car is up to you). The
+  // countdown and the race run on the clock: drivers steer when they like, nobody waits on them.
   waitingOn(room) {
     const g = room.game;
-    if (g.phase === 'countdown' || g.phase === 'race') return [];
-    // (Everyone has a bet from the start, so betting only waits on the host to start.)
-    return betting.waitingOn(room, { full: true });
+    return g.phase === 'grid' || g.phase === 'results' ? [room.hostId] : [];
   },
 
   onJoin(room, player) {
     const g = room.game;
-    g.order.push(player.id);
+    if (!g.order.includes(player.id)) g.order.push(player.id);
+    g.points[player.id] ??= 0;
     // Here before the lights: they get a car in this race, at the back of the grid.
-    if (g.phase === 'betting' && !g.racers.includes(player.id)) {
+    if (g.phase === 'grid' && !g.racers.includes(player.id)) {
       g.racers.push(player.id);
       g.cars = gridCars(room, g);
-      autoBet(g, player.id);
     }
   },
 
@@ -909,9 +891,8 @@ module.exports = {
     const g = room.game;
     const tr = trackOf(g.trackId);
     return {
-      ...betting.view(g, player.id),
-      autoBet: !!g.autoBets?.[player.id], // (still the sip on yourself everyone starts with)
       race: g.race,
+      races: g.races,
       laps: g.laps,
       weather: g.weather || 'clear',
       rainbow: !!g.rainbow,
@@ -934,9 +915,14 @@ module.exports = {
       carIds: g.cars.map((c) => c.id), // the order cars come in, in every 'cars' update
       cars: snapshot(g),
       result: g.result,
-      last: g.last,
-      lastSips: g.lastSips,
+      winner: g.result ? g.result[0].id : null, // this race's
       wins: g.wins,
+      // The championship: everyone's points, best first, and its champion once it's over.
+      points: g.points,
+      table: table(g),
+      pointsFor: POINTS,
+      fastestLap: FASTEST_LAP,
+      winnerId: g.winnerId,
       // Everyone's car (the plain one for anyone who hasn't picked), with their seat for a number
       // on it; and what this phone picked, if it has (or it sends the one it remembers).
       looks: Object.fromEntries(room.players.map((p) => [p.id, { ...(g.looks[p.id] || CAR_LOOK), n: g.order.indexOf(p.id) + 1 || room.players.indexOf(p) + 1 }])),
@@ -962,4 +948,6 @@ module.exports = {
   BAND,
   RAINBOW,
   RAINBOW_ROOM,
+  POINTS,
+  FASTEST_LAP,
 };

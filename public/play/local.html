@@ -411,7 +411,7 @@
         ${holderBar()}
         ${html}
         <div class="spacer"></div>
-        <div class="game-foot">${PB.tabButton()}${Prefs.button()}${musicButton()}<button class="link" data-cmd="setup">Back to setup</button></div>`;
+        <div class="game-foot">${game.menu === 'notBool' ? '' : PB.tabButton()}${Prefs.button()}${musicButton()}<button class="link" data-cmd="setup">Back to setup</button></div>`;
       ROOM_STYLES.apply(look());
       music();
       PB.layout($app, screens.stage);

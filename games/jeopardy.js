@@ -12,20 +12,16 @@
 // time): −the value, they're locked out of that clue, and the buzzers open again for everyone else.
 // Nobody buzzes in time, or everyone's locked out: the answer's shown, nobody pays, same picker.
 //
-// Drinks run the way Shot Poker's do (games/shotPoker.js): a wrong answer puts sips on your tab
-// ($200 = 1 sip … $1000 = 5), a set number of sips makes a shot, and nobody owes more than the max
-// shots at once. Owe something and you tap ☠️🥃 "Tab settled" once it's down: every tab has to be
-// settled before the next clue can be picked (players who've left don't hold it up).
+// It's money only (Bool Jeopardy is in the (Not) Bool menu): nobody drinks, and the most $ wins.
 //
 // One clue hides a Daily Double: only the picker plays it, wagering dollars before seeing it, like
 // the show: $5 up to their score or $1000, whichever's more. Right: +the wager; wrong (or out of
-// time): −the wager. It's points only: no sips either way. Nobody hands out sips anywhere in
-// Bool Jeopardy.
+// time): −the wager.
 //
 // Once the board's cleared, the Final round (unless it's switched off): everyone sees the
-// category, wagers sips in secret, then answers the clue privately. Right +wager × $200, wrong
-// −wager × $200. Whoever has the most $ after the Final drinks nothing; everyone else who got it
-// wrong owes their wager.
+// category, wagers dollars in secret ($0 up to their score or $1000, whichever's more, like the
+// Daily Double), then answers the clue privately. Right +the wager, wrong −the wager. The most $
+// after the Final wins.
 //
 // "🔥 Hard" questions (a lobby option) swap in the hard bank (lib/jeopardyHard.js) for the vote,
 // the house category and the Final. Everything else plays the same.
@@ -33,7 +29,6 @@
 const { shuffle, pick, steady } = require('../lib/random');
 const { optionValues } = require('../lib/options');
 const { isActive, next } = require('../lib/turns');
-const { shotText } = require('./shotPoker');
 const { CATEGORIES, VENUES, venueOf } = require('../lib/jeopardyQuestions');
 const { HARD_CATEGORIES, HARD_VENUES } = require('../lib/jeopardyHard');
 
@@ -42,9 +37,10 @@ const VOTED = 4;
 const ROWS = 5; // clues in each ($200 … $1000)
 const POOL = 10; // categories to vote on
 const MAX_PICKS = 4; // categories each player can vote for
-const VALUE = 200; // $ a row (and $ a sip wagered in the Final)
+const VALUE = 200; // $ a row
 const DD_MIN = 5; // the Daily Double's smallest wager ($)
-const DD_FLOOR = 1000; // … and its biggest is this or your score, whichever's more
+const DD_FLOOR = 1000; // … and its biggest is this or your score, whichever's more (the Final's too)
+const FINAL_MIN = 0; // the Final's smallest wager ($): you can stand pat
 
 const VOTE_MS = 30 * 1000;
 const VOTED_MS = 4500; // the vote's result, before the board
@@ -55,24 +51,6 @@ const DD_ANSWER_MS = 10 * 1000; // the Daily Double (they haven't been reading i
 const REVEAL_MS = 4000; // the answer on screen before the board comes back
 const FINAL_WAGER_MS = 30 * 1000;
 const FINAL_ANSWER_MS = 15 * 1000;
-
-// ---------- Tabs (as in Shot Poker) ----------
-
-// Everyone with a tab still to settle (players who've left don't hold anything up).
-const unpaid = (room) => Object.entries(room.game.debts)
-  .filter(([id, d]) => !d.paid && isActive(room, id))
-  .map(([id]) => id);
-
-// Puts sips on someone's tab (never more than the max shots), buzzing their phone: a whole shot
-// or more gets the big "TAKE 1 SHOT + 2 SIPS".
-function owe(room, ctx, id, sips, reason) {
-  const g = room.game;
-  const n = Math.min(sips, g.cap);
-  if (n <= 0) return;
-  const text = shotText(n, g.perShot);
-  g.debts[id] = { sips: n, text, paid: false };
-  ctx.drink(room, id, n, reason, null, n >= g.perShot ? { title: `TAKE ${text.toUpperCase()}` } : {});
-}
 
 // ---------- The category vote ----------
 
@@ -165,10 +143,10 @@ function toBoard(room, ctx) {
   maybeFinish(room, ctx);
 }
 
-// Board cleared and every tab settled: on to the Final (or the end).
+// Board cleared: on to the Final (or the end).
 function maybeFinish(room, ctx) {
   const g = room.game;
-  if (g.phase !== 'board' || cellsLeft(g) || unpaid(room).length) return;
+  if (g.phase !== 'board' || cellsLeft(g)) return;
   if (g.final && g.finalClue) startFinal(room, ctx);
   else finish(room, ctx);
 }
@@ -178,12 +156,10 @@ function pickClue(room, ctx, c, r) {
   const cell = g.cats[c].clues[r];
   cell.used = true;
   g.clueNo += 1;
-  g.debts = {}; // (all settled: that's what let the pick through)
   g.clue = {
     c, r,
     cat: g.cats[c].name,
     value: cell.value,
-    sips: Math.min(r + 1, g.cap),
     q: cell.q,
     options: cell.options,
     answer: cell.answer,
@@ -226,11 +202,12 @@ function openBuzzers(room, ctx) {
   ctx.setTimer(room, BUZZ_MS, () => reveal(room, ctx));
 }
 
-// The most the Daily Double's player can wager: their score, or $1000 if that's more.
+// The most a player can wager on a Daily Double or in the Final: their score, or $1000 if that's
+// more.
 const ddMax = (g, id) => Math.max(g.scores[id] || 0, DD_FLOOR);
 
-// The buzzer's answer: an option, or null for out of time. `left`: they've gone (no drink, no $).
-// A Daily Double is the wager in $ either way, and no sips.
+// The buzzer's answer: an option, or null for out of time. `left`: they've gone (no $ either way).
+// A Daily Double is the wager in $ either way.
 function answered(room, ctx, id, pickIndex, { left = false } = {}) {
   const g = room.game;
   if (g.phase !== 'clue' || g.stage !== 'answer' || g.buzzerId !== id) return;
@@ -248,10 +225,7 @@ function answered(room, ctx, id, pickIndex, { left = false } = {}) {
     return reveal(room, ctx);
   }
   if (left) ctx.log(room, `🚪 ${who} left mid-answer`);
-  else {
-    ctx.log(room, `❌ ${who} ${pickIndex === null ? 'ran out of time' : 'got it wrong'}: −$${stake}`);
-    if (!k.dd) owe(room, ctx, id, k.sips, `missed a $${k.value} clue`);
-  }
+  else ctx.log(room, `❌ ${who} ${pickIndex === null ? 'ran out of time' : 'got it wrong'}: −$${stake}`);
   g.locked.push(id);
   if (pickIndex !== null && !g.wrong.includes(pickIndex)) g.wrong.push(pickIndex);
   if (k.dd) return reveal(room, ctx);
@@ -278,17 +252,16 @@ function startFinal(room, ctx) {
   g.phase = 'finalWager';
   g.finalWagers = {};
   g.finalAnswers = {};
-  g.debts = {};
   ctx.log(room, `🏁 The Final: ${g.finalClue.cat}`);
   if (g.relaxed) ctx.clearTimer(room);
   else ctx.setTimer(room, FINAL_WAGER_MS, () => closeWagers(room, ctx));
 }
 
-// Time's up on the wagers: anyone here who hasn't wagered is in for 1 sip.
+// Time's up on the wagers: anyone here who hasn't wagered stands pat ($0).
 function closeWagers(room, ctx) {
   const g = room.game;
   if (g.phase !== 'finalWager') return;
-  for (const p of ctx.connectedPlayers(room)) if (!g.finalWagers[p.id]) g.finalWagers[p.id] = 1;
+  for (const p of ctx.connectedPlayers(room)) g.finalWagers[p.id] ??= FINAL_MIN;
   startFinalAnswer(room, ctx);
 }
 
@@ -299,9 +272,10 @@ function startFinalAnswer(room, ctx) {
   else ctx.setTimer(room, FINAL_ANSWER_MS, () => finishFinal(room, ctx));
 }
 
-// Who still has to wager / answer in the Final.
-const toWager = (room) => room.players.filter((p) => p.connected && !room.game.finalWagers[p.id]).map((p) => p.id);
-const toAnswer = (room) => room.players.filter((p) => p.connected && room.game.finalWagers[p.id] && room.game.finalAnswers[p.id] === undefined).map((p) => p.id);
+// Who still has to wager / answer in the Final. (A $0 wager is a wager: they still answer.)
+const wagered = (g, id) => g.finalWagers[id] !== undefined;
+const toWager = (room) => room.players.filter((p) => p.connected && !wagered(room.game, p.id)).map((p) => p.id);
+const toAnswer = (room) => room.players.filter((p) => p.connected && wagered(room.game, p.id) && room.game.finalAnswers[p.id] === undefined).map((p) => p.id);
 
 function finishFinal(room, ctx) {
   const g = room.game;
@@ -312,16 +286,10 @@ function finishFinal(room, ctx) {
     const pickIndex = g.finalAnswers[id] ?? null;
     const right = pickIndex === k.answer;
     const here = isActive(room, id);
-    const delta = !here && pickIndex === null ? 0 : (right ? 1 : -1) * wager * VALUE;
+    const delta = (!here && pickIndex === null) || !wager ? 0 : right ? wager : -wager;
     g.scores[id] = (g.scores[id] || 0) + delta;
     return { id, wager, pick: pickIndex, right, delta, here };
   });
-  const top = Math.max(...g.order.filter((id) => isActive(room, id)).map((id) => g.scores[id] || 0));
-  for (const r of rows) {
-    r.top = (g.scores[r.id] || 0) === top;
-    r.drinks = !r.right && !r.top && r.here ? r.wager : 0;
-    if (r.drinks) owe(room, ctx, r.id, r.drinks, 'missed the Final');
-  }
   g.finalResults = rows;
   ctx.log(room, `💡 The Final's answer: ${k.options[k.answer]}`);
   finish(room, ctx);
@@ -334,6 +302,7 @@ function finish(room, ctx) {
   const here = g.order.filter((id) => isActive(room, id));
   const top = Math.max(...here.map((id) => g.scores[id] || 0));
   g.winners = here.filter((id) => (g.scores[id] || 0) === top);
+  g.winnerId = g.winners.length === 1 ? g.winners[0] : null; // (for the night's recap)
   const names = g.winners.map((id) => ctx.name(room, id)).join(' & ');
   if (names) ctx.log(room, `🏆 ${names} win${g.winners.length === 1 ? 's' : ''} Bool Jeopardy with $${top}`);
   if (g.winners.length === 1 && top > 0) ctx.highlight(room, 'jeopardyBest', g.winners[0], top, `🟦 ${names} won Bool Jeopardy with $${top}`);
@@ -351,17 +320,13 @@ function botAnswer(g, me, skill, options, answer, row, key) {
   return wrongs[Math.floor(steady(g.seed, me, key, 'guess') * wrongs.length)] ?? answer;
 }
 
-// A bot's wager: bolder with skill, and when it's behind.
+// A bot's wager in $ (a Daily Double, or the Final): a share of the most it can (its score, or
+// $1000), bolder with skill and when it's behind, in hundreds.
 const behind = (g, me) => ((g.scores[me] || 0) < Math.max(0, ...Object.values(g.scores)) ? 0.2 : 0);
-function botWager(g, me, skill) {
-  return Math.max(1, Math.min(g.cap, Math.round(g.cap * (0.15 + 0.45 * skill * Math.random() + behind(g, me)))));
-}
-// Its Daily Double wager in $: a share of the most it can (its score, or $1000) the same way,
-// in hundreds.
-function botDdWager(g, me, skill) {
+function botDdWager(g, me, skill, min = DD_MIN) {
   const max = ddMax(g, me);
   const share = Math.min(1, 0.15 + 0.55 * skill * Math.random() + behind(g, me));
-  return Math.max(DD_MIN, Math.min(max, Math.round((max * share) / 100) * 100));
+  return Math.max(min, Math.min(max, Math.round((max * share) / 100) * 100));
 }
 
 // ---------- Module ----------
@@ -369,13 +334,13 @@ function botDdWager(g, me, skill) {
 module.exports = {
   id: 'jeopardy',
   name: 'Bool Jeopardy',
-  description: 'Vote on categories, pick a clue, race to buzz in. Wrong answers go on your tab, Shot Poker style.',
+  description: 'Vote on categories, pick a clue, race to buzz in. Right answers win the $, wrong ones lose it: the most money wins.',
   rules: [
     'Vote for the categories: the top four make the board, plus a house category for the venue.',
     'The picker picks a clue; first to buzz in answers.',
-    'Right: win the $ and pick next. Wrong: lose the $, and $200 a sip goes on your tab.',
-    'A shot is a set number of sips. Every tab is settled before the next clue.',
-    'Daily Double: wager $ (up to your score or $1000), points only. Final: everyone wagers sips; the leader drinks nothing.',
+    'Right: win the $ and pick next. Wrong: lose the $, and the others can buzz in.',
+    'Daily Double: only the picker plays, wagering up to their score (or $1000).',
+    'Final: everyone wagers in secret (up to their score, or $1000), then answers. The most money wins.',
   ],
   minPlayers: 2,
   order: 14,
@@ -383,8 +348,6 @@ module.exports = {
   bestWithTv: true,
   options: [
     { id: 'hard', label: 'Questions', default: false, choices: [{ value: false, label: 'Normal' }, { value: true, label: '🔥 Hard' }] },
-    { id: 'perShot', label: 'Sips in a shot', default: 5, choices: [3, 4, 5].map((n) => ({ value: n, label: `${n}` })) },
-    { id: 'maxShots', label: 'Max shots on a tab', default: 2, choices: [1, 2, 3, 5].map((n) => ({ value: n, label: `${n}` })) },
     { id: 'final', label: 'Final round', default: true, choices: [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
   ],
 
@@ -392,11 +355,9 @@ module.exports = {
     const o = optionValues(module.exports.options, options);
     const order = room.players.map((p) => p.id);
     Object.assign(room.game, {
-      ...o, // hard, perShot, maxShots, final
-      cap: o.perShot * o.maxShots,
+      ...o, // hard, final
       order,
       scores: Object.fromEntries(order.map((id) => [id, 0])),
-      debts: {},
       pickerId: pick(order.filter((id) => isActive(room, id))) || order[0],
       // Pass and play (ctx.giveMs is 0 there: lib/context.js) passes one phone round for the
       // vote and the Final, so nobody's on a clock there.
@@ -424,13 +385,7 @@ module.exports = {
       return Number.isInteger(n) && n >= lo && n <= hi ? n : null;
     };
 
-    if (action.type === 'paid') {
-      if (g.debts[me] && !g.debts[me].paid) {
-        g.debts[me].paid = true;
-        ctx.log(room, `✅ ${player.name} settled their tab (${g.debts[me].text})`);
-        maybeFinish(room, ctx);
-      }
-    } else if (g.phase === 'vote') {
+    if (g.phase === 'vote') {
       if (!here || g.lockedIn[me]) return;
       const mine = (g.votes[me] ||= []);
       if (action.type === 'toggle') {
@@ -451,7 +406,7 @@ module.exports = {
     } else if (action.type === 'pick' && g.phase === 'board' && me === g.pickerId) {
       const c = int(action.c, 0, COLS - 1);
       const r = int(action.r, 0, ROWS - 1);
-      if (c === null || r === null || g.cats[c].clues[r].used || unpaid(room).length) return;
+      if (c === null || r === null || g.cats[c].clues[r].used) return;
       pickClue(room, ctx, c, r);
     } else if (action.type === 'wager' && g.phase === 'ddWager' && me === g.pickerId) {
       const w = int(action.amount, DD_MIN, ddMax(g, me));
@@ -471,8 +426,8 @@ module.exports = {
       const i = int(action.i, 0, g.clue.options.length - 1);
       if (i === null || g.wrong.includes(i)) return;
       answered(room, ctx, me, i);
-    } else if (action.type === 'finalWager' && g.phase === 'finalWager' && here && !g.finalWagers[me]) {
-      const w = int(action.sips, 1, g.cap);
+    } else if (action.type === 'finalWager' && g.phase === 'finalWager' && here && !wagered(g, me)) {
+      const w = int(action.amount, FINAL_MIN, ddMax(g, me));
       if (w === null) return;
       g.finalWagers[me] = w;
       if (!toWager(room).length) startFinalAnswer(room, ctx);
@@ -485,7 +440,7 @@ module.exports = {
   },
 
   // Nobody who's left holds anything up. A buzzer who leaves mid-answer is out of that clue with
-  // no drink and no $. (Timers lost to a restart are started again.)
+  // no $ either way. (Timers lost to a restart are started again.)
   check(room, ctx) {
     const g = room.game;
     switch (g.phase) {
@@ -534,7 +489,7 @@ module.exports = {
     g.scores[player.id] ??= 0;
   },
 
-  // Everyone still to vote; whoever has a tab to settle, else the picker; the Daily Double's
+  // Everyone still to vote; the picker; the Daily Double's
   // player; the buzzer once someone's in (while the buzzers are open it's anyone's: nobody);
   // everyone still to wager or answer in the Final.
   waitingOn(room) {
@@ -542,11 +497,7 @@ module.exports = {
     const here = room.players.filter((p) => p.connected).map((p) => p.id);
     switch (g.phase) {
       case 'vote': return here.filter((id) => !g.lockedIn[id]);
-      case 'board': {
-        const debts = unpaid(room);
-        if (debts.length) return debts;
-        return cellsLeft(g) && here.includes(g.pickerId) ? [g.pickerId] : [];
-      }
+      case 'board': return cellsLeft(g) && here.includes(g.pickerId) ? [g.pickerId] : [];
       case 'ddWager': return here.includes(g.pickerId) ? [g.pickerId] : [];
       case 'clue': return g.stage === 'answer' && here.includes(g.buzzerId) ? [g.buzzerId] : [];
       case 'finalWager': return toWager(room);
@@ -558,8 +509,6 @@ module.exports = {
   bot(room, me, ctx, skill) {
     const g = room.game;
     const id = me.id;
-    // Tabs are paid straight away.
-    if (g.debts[id] && !g.debts[id].paid) return { type: 'paid' };
     switch (g.phase) {
       case 'vote': {
         if (g.lockedIn[id]) return null;
@@ -567,7 +516,7 @@ module.exports = {
         return { type: 'lockIn', picks: shuffle(g.pool.map((_, i) => i)).slice(0, n).join(','), delay: 2000 + Math.random() * 5000 };
       }
       case 'board': {
-        if (id !== g.pickerId || unpaid(room).length) return null;
+        if (id !== g.pickerId) return null;
         const open = [];
         g.cats.forEach((cat, c) => cat.clues.forEach((x, r) => !x.used && open.push({ c, r })));
         const cell = pick(open);
@@ -589,9 +538,9 @@ module.exports = {
         return null;
       }
       case 'finalWager':
-        return g.finalWagers[id] ? null : { type: 'finalWager', sips: botWager(g, id, skill), delay: 2000 + Math.random() * 4000 };
+        return wagered(g, id) ? null : { type: 'finalWager', amount: botDdWager(g, id, skill, FINAL_MIN), delay: 2000 + Math.random() * 4000 };
       case 'finalAnswer':
-        if (!g.finalWagers[id] || g.finalAnswers[id] !== undefined) return null;
+        if (!wagered(g, id) || g.finalAnswers[id] !== undefined) return null;
         return { type: 'finalAnswer', i: botAnswer(g, id, skill, g.finalClue.options, g.finalClue.answer, 3, 'final'), delay: 3000 + Math.random() * 6000 };
       default:
         return null;
@@ -608,9 +557,6 @@ module.exports = {
     const fc = g.finalClue;
     return {
       hard: !!g.hard,
-      perShot: g.perShot,
-      maxShots: g.maxShots,
-      cap: g.cap,
       final: g.final,
       relaxed: g.relaxed,
       order: g.order,
@@ -638,7 +584,6 @@ module.exports = {
         r: k.r,
         cat: k.cat,
         value: k.value,
-        sips: k.sips,
         dd: k.dd,
         wager: k.wager,
         // The Daily Double: the most its player can wager ($5 up to this).
@@ -653,8 +598,6 @@ module.exports = {
         results: g.results,
       } : null,
       last: g.last,
-      debts: g.debts,
-      unpaid: unpaid(room),
       // The Final: the category first, then the clue; your own wager and answer; everyone's at the end.
       finalRound: finalPhase ? {
         cat: fc.cat,
@@ -664,6 +607,9 @@ module.exports = {
         wagered: Object.keys(g.finalWagers || {}),
         answered: Object.keys(g.finalAnswers || {}),
         myWager: g.finalWagers?.[me] ?? null,
+        // The most this player can wager ($0 up to this).
+        min: FINAL_MIN,
+        max: ddMax(g, me),
         myAnswer: g.finalAnswers?.[me] ?? null,
         results: g.phase === 'over' ? g.finalResults : null,
       } : null,
@@ -679,5 +625,6 @@ module.exports = {
   VALUE,
   DD_MIN,
   DD_FLOOR,
+  FINAL_MIN,
   __buildBoard: buildBoard, // (for the tests)
 };

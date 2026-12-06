@@ -121,17 +121,16 @@ test('pick, buzz, right: +$ and they pick next; others see who buzzed', () => {
   t.cleanup();
 });
 
-test('wrong: −$, sips on the tab Shot Poker style, locked out, buzzers open again; the tab holds up the next pick', () => {
-  const t = ready(3, { perShot: 3 });
-  open(t, 0, 3); // $800: 4 sips, more than a 3-sip shot
+test('wrong: −$, nothing to drink, locked out, buzzers open again; nothing holds up the next pick', () => {
+  const t = ready(3);
+  open(t, 0, 3); // $800
   t.act(1, 'buzz');
   t.act(1, 'answer', { i: wrongI(t) });
   const g = t.room.game;
   assert.strictEqual(g.scores.p1, -800);
-  assert.deepStrictEqual(t.drinks(), [0, 4, 0]);
-  assert.deepStrictEqual(g.debts.p1, { sips: 4, text: '1 shot + 1 sip', paid: false });
-  const alert = t.events.find((e) => e.playerId === 'p1' && e.event === 'drink');
-  assert.strictEqual(alert.data.title, 'TAKE 1 SHOT + 1 SIP');
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0], 'money only');
+  assert.ok(!t.events.some((e) => e.event === 'drink'), 'no drink alert');
+  assert.strictEqual(g.debts, undefined, 'no tabs');
   assert.strictEqual(g.stage, 'open', 'the others can buzz again');
   assert.deepStrictEqual(t.view(0).clue.wrong, [wrongI(t)]);
   t.act(1, 'buzz');
@@ -146,25 +145,20 @@ test('wrong: −$, sips on the tab Shot Poker style, locked out, buzzers open ag
   assert.strictEqual(g.scores.p0, 800);
   t.fireTimer();
   assert.strictEqual(g.phase, 'board');
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p1', 'p2'], 'the tabs first');
-  t.act(0, 'pick', { c: 1, r: 1 });
-  assert.strictEqual(g.phase, 'board', 'no pick while anyone owes');
-  t.act(1, 'paid');
-  t.act(2, 'paid');
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'straight on to the next pick');
   t.act(0, 'pick', { c: 1, r: 1 });
   assert.strictEqual(g.phase, 'clue');
-  assert.deepStrictEqual(g.debts, {});
+  t.act(1, 'paid'); // (an old phone's "Tab settled": nothing)
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
   t.cleanup();
 });
 
-test('the tab is capped at the max shots', () => {
-  const t = ready(2, { perShot: 3, maxShots: 1 });
-  open(t, 0, 4); // $1000: 5 sips, but the cap is 3
-  t.act(1, 'buzz');
-  t.act(1, 'answer', { i: wrongI(t) });
-  assert.deepStrictEqual(t.drinks(), [0, 3]);
-  assert.strictEqual(t.room.game.debts.p1.text, '1 shot');
+test('no drinking options, and no drink words in the rules', () => {
+  assert.deepStrictEqual(game.options.map((o) => o.id), ['hard', 'final']);
+  assert.doesNotMatch(JSON.stringify([game.description, game.rules, game.options]), /sip|drink|shot|\btabs?\b/i);
+  const t = ready(2);
+  const v = t.view(0);
+  for (const k of ['perShot', 'maxShots', 'cap', 'debts', 'unpaid']) assert.ok(!(k in v), `no ${k}`);
   t.cleanup();
 });
 
@@ -175,7 +169,7 @@ test('out of time: counts as wrong; everyone locked out: the answer, same picker
   t.fireTimer(); // too slow
   const g = t.room.game;
   assert.strictEqual(g.scores.p1, -200);
-  assert.deepStrictEqual(t.drinks(), [0, 1]);
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
   assert.strictEqual(g.stage, 'open');
   t.act(0, 'buzz');
   t.act(0, 'answer', { i: wrongI(t) });
@@ -198,7 +192,7 @@ test('nobody buzzes: the answer is shown, nobody pays, same picker', () => {
   t.cleanup();
 });
 
-test('Daily Double, right: only the picker plays, wagers $5 up to $1000 (or their score), +the wager, no sips', () => {
+test('Daily Double, right: only the picker plays, wagers $5 up to $1000 (or their score), +the wager', () => {
   const t = ready(3, {}, { dd: true });
   t.act(0, 'pick', { c: 0, r: 2 });
   const g = t.room.game;
@@ -214,7 +208,7 @@ test('Daily Double, right: only the picker plays, wagers $5 up to $1000 (or thei
     assert.strictEqual(g.phase, 'ddWager', `no ${bad}`);
   }
   t.act(0, 'wager', { sips: 3 });
-  assert.strictEqual(g.phase, 'ddWager', 'sips are no wager here');
+  assert.strictEqual(g.phase, 'ddWager', 'a wager is in $');
   t.act(0, 'wager', { amount: '700' });
   assert.strictEqual(g.phase, 'clue');
   assert.strictEqual(g.clue.wager, 700);
@@ -228,7 +222,6 @@ test('Daily Double, right: only the picker plays, wagers $5 up to $1000 (or thei
   assert.strictEqual(g.scores.p0, 700);
   assert.strictEqual(g.pickerId, 'p0');
   assert.deepStrictEqual(t.drinks(), [0, 0, 0], 'nothing handed out');
-  assert.deepStrictEqual(g.debts, {});
   assert.ok(!t.events.some((e) => e.event === 'drink'), 'no drink alert');
   assert.deepStrictEqual(game.waitingOn(t.room), [], 'nobody to wait on: no handing out');
   assert.strictEqual(t.view(0).give, undefined);
@@ -240,7 +233,7 @@ test('Daily Double, right: only the picker plays, wagers $5 up to $1000 (or thei
   t.cleanup();
 });
 
-test('Daily Double, wrong or out of time: −the wager, nothing on the tab; with more than $1000 you can wager it all', () => {
+test('Daily Double, wrong or out of time: −the wager; with more than $1000 you can wager it all', () => {
   const t = ready(3, {}, { dd: true });
   t.act(0, 'pick', { c: 0, r: 2 });
   t.act(0, 'wager', { amount: 1000 });
@@ -249,12 +242,11 @@ test('Daily Double, wrong or out of time: −the wager, nothing on the tab; with
   const g = t.room.game;
   assert.strictEqual(g.phase, 'reveal');
   assert.strictEqual(g.scores.p0, -1000);
-  assert.deepStrictEqual(g.debts, {}, 'nothing on the tab');
   assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
   assert.ok(!t.events.some((e) => e.event === 'drink'));
   t.fireTimer();
   assert.strictEqual(g.phase, 'board');
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'no tab holds up the next pick');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
 
   // $2500: the most is the score; out of time loses the wager too.
   const u = ready(3, {}, { dd: true });
@@ -285,7 +277,7 @@ test('Daily Double, wrong or out of time: −the wager, nothing on the tab; with
   w.cleanup();
 });
 
-test('no handing out sips, ever: bots play whole games and nothing is given', () => {
+test('no drinks, ever: bots play whole games, wager in $, and nobody drinks', () => {
   for (let n = 0; n < 6; n++) {
     const t = setup(game, 3, { hard: n % 2 === 1 });
     for (const p of t.room.players) p.bot = 'baller';
@@ -297,9 +289,10 @@ test('no handing out sips, ever: bots play whole games and nothing is given', ()
         const action = t.bot(i, [0.25, 0.6, 0.9][i]);
         if (!action || action.type === '_wait') continue;
         assert.ok(!['give', 'skipGive'].includes(action.type), 'no bot hands anything out');
-        if (action.type === 'wager') {
+        if (action.type === 'wager' || action.type === 'finalWager') {
           const max = Math.max(t.room.game.scores[t.room.players[i].id] || 0, 1000);
-          assert.ok(Number.isInteger(action.amount) && action.amount >= 5 && action.amount <= max, `a $ wager: ${action.amount}`);
+          const min = action.type === 'wager' ? 5 : 0;
+          assert.ok(Number.isInteger(action.amount) && action.amount >= min && action.amount <= max, `a $ wager: ${action.amount}`);
         }
         const { delay, ...move } = action;
         t.act(i, move.type, move);
@@ -310,7 +303,8 @@ test('no handing out sips, ever: bots play whole games and nothing is given', ()
     }
     assert.strictEqual(t.room.game.phase, 'over');
     assert.ok(!phases.has('give'));
-    assert.ok(!t.events.some((e) => e.event === 'drink' && e.data?.from), 'nobody gave anybody a drink');
+    assert.ok(!t.events.some((e) => e.event === 'drink'), 'nobody drank');
+    assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
     t.cleanup();
   }
 });
@@ -327,52 +321,68 @@ function clearBoard(t) {
   }
 }
 
-test('Final: wagers, then the clue; the top score drinks nothing; the wrong ones owe their wager', () => {
+test('Final: wagers in $ (up to your score or $1000), then the clue; right +wager, wrong −wager; the most $ wins', () => {
   const t = ready(4);
   const g = t.room.game;
   clearBoard(t);
   assert.strictEqual(g.phase, 'finalWager');
   assert.strictEqual(t.view(0).finalRound.q, null, 'only the category before the wagers');
-  g.scores = { p0: 1000, p1: 600, p2: 0, p3: 200 };
-  t.act(0, 'finalWager', { sips: 2 });
+  g.scores = { p0: 1500, p1: 600, p2: 0, p3: -200 };
+  assert.strictEqual(t.view(0).finalRound.max, 1500, 'your score, when it\'s over $1000');
+  assert.strictEqual(t.view(1).finalRound.max, 1000);
+  assert.strictEqual(t.view(3).finalRound.max, 1000, 'below $0 it\'s still $1000');
+  assert.strictEqual(t.view(1).finalRound.min, 0);
+  for (const bad of [1001, -1, '12.5', 'all', undefined]) {
+    t.act(1, 'finalWager', { amount: bad });
+    assert.strictEqual(t.view(1).finalRound.myWager, null, `no ${bad}`);
+  }
   t.act(1, 'finalWager', { sips: 3 });
-  t.act(2, 'finalWager', { sips: 1 });
+  assert.strictEqual(t.view(1).finalRound.myWager, null, 'a wager is in $');
+  t.act(0, 'finalWager', { amount: 1500 });
+  t.act(1, 'finalWager', { amount: '1000' });
+  t.act(2, 'finalWager', { amount: 0 }); // standing pat is a wager
+  t.act(2, 'finalWager', { amount: 500 });
+  assert.strictEqual(t.view(2).finalRound.myWager, 0, 'one wager each');
   assert.deepStrictEqual(game.waitingOn(t.room), ['p3']);
-  assert.strictEqual(t.view(1).finalRound.myWager, 3);
-  assert.strictEqual(t.view(0).finalRound.myWager, 2);
-  t.act(3, 'finalWager', { sips: 5 });
+  assert.strictEqual(t.view(0).finalRound.myWager, 1500);
+  t.act(3, 'finalWager', { amount: 1000 });
   assert.strictEqual(g.phase, 'finalAnswer');
   const a = g.finalClue.answer;
   const w = [0, 1, 2, 3].find((i) => i !== a);
-  t.act(0, 'finalAnswer', { i: w }); // the leader is wrong: 1000 − 400 = 600
-  t.act(1, 'finalAnswer', { i: a }); // 600 + 600 = 1200: the new leader
-  t.act(2, 'finalAnswer', { i: w });
+  t.act(0, 'finalAnswer', { i: w }); // 1500 − 1500 = 0
+  t.act(1, 'finalAnswer', { i: a }); // 600 + 1000 = 1600: the new leader
+  t.act(2, 'finalAnswer', { i: w }); // $0 wagered: still 0
   assert.deepStrictEqual(game.waitingOn(t.room), ['p3']);
   t.fireTimer(); // p3 never answers: wrong
   assert.strictEqual(g.phase, 'over');
-  assert.deepStrictEqual(g.scores, { p0: 600, p1: 1200, p2: -200, p3: -800 });
+  assert.deepStrictEqual(g.scores, { p0: 0, p1: 1600, p2: 0, p3: -1200 });
   assert.deepStrictEqual(g.winners, ['p1']);
-  assert.deepStrictEqual(t.drinks(), [2, 0, 1, 5]);
-  assert.strictEqual(g.debts.p3.text, '1 shot');
+  assert.strictEqual(g.winnerId, 'p1');
+  assert.deepStrictEqual(g.finalResults.map((r) => r.delta), [-1500, 1000, 0, -1000]);
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0, 0], 'money only');
+  assert.ok(!t.events.some((e) => e.event === 'drink'));
   assert.deepStrictEqual(game.waitingOn(t.room), []);
   assert.strictEqual(t.view(2).finalRound.answer, a);
-  t.act(3, 'paid');
-  assert.strictEqual(g.debts.p3.paid, true);
   t.cleanup();
 });
 
-test('Final: the leader drinks nothing even if wrong; no Final: straight to the end', () => {
+test('Final: nobody wagers in time: $0 each, and they still answer; no Final: straight to the end', () => {
   const t = ready(2);
   const g = t.room.game;
   clearBoard(t);
   g.scores = { p0: 5000, p1: 0 };
-  t.act(0, 'finalWager', { sips: 3 });
-  t.act(1, 'finalWager', { sips: 3 });
+  t.act(0, 'finalWager', { amount: 3000 });
+  t.fireTimer(); // p1 never wagers
+  assert.strictEqual(g.phase, 'finalAnswer');
+  assert.strictEqual(g.finalWagers.p1, 0);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0', 'p1']);
   const w = [0, 1, 2, 3].find((i) => i !== g.finalClue.answer);
   t.act(0, 'finalAnswer', { i: w });
   t.act(1, 'finalAnswer', { i: w });
-  assert.deepStrictEqual(t.drinks(), [0, 3]);
+  assert.strictEqual(g.phase, 'over');
+  assert.deepStrictEqual(g.scores, { p0: 2000, p1: 0 });
   assert.deepStrictEqual(g.winners, ['p0']);
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
 
   const u = ready(2, { final: false });
   clearBoard(u);
@@ -381,7 +391,7 @@ test('Final: the leader drinks nothing even if wrong; no Final: straight to the 
   u.cleanup();
 });
 
-test('a tab still owed holds up the Final', () => {
+test('a missed last clue goes straight on to the Final', () => {
   const t = ready(2);
   const g = t.room.game;
   clearBoard(t);
@@ -395,16 +405,12 @@ test('a tab still owed holds up the Final', () => {
   t.act(0, 'buzz');
   t.act(0, 'answer', { i: wrongI(t, 1) });
   t.fireTimer();
-  assert.strictEqual(g.phase, 'board');
-  assert.deepStrictEqual(game.waitingOn(t.room).sort(), ['p0', 'p1']);
-  t.act(0, 'paid');
-  assert.strictEqual(g.phase, 'board');
-  t.act(1, 'paid');
   assert.strictEqual(g.phase, 'finalWager');
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
   t.cleanup();
 });
 
-test('a buzzer who leaves mid-answer: out of the clue, no drink, no $; a picker who leaves is replaced', () => {
+test('a buzzer who leaves mid-answer: out of the clue, no $; a picker who leaves is replaced', () => {
   const t = ready(3);
   open(t, 0, 1);
   t.act(1, 'buzz');
@@ -524,7 +530,7 @@ test('Hard: the vote, the house category and the Final all come from the hard ba
     assert.ok(hardNames.has(g.finalClue.cat), 'a hard Final');
     assert.ok(hardQs.has(g.finalClue.q));
     assert.strictEqual(g.cats[4].emoji, VENUES[venue].emoji);
-    // Same values, sips and timers as ever.
+    // Same values and timers as ever.
     assert.deepStrictEqual(g.cats[0].clues.map((x) => x.value), [200, 400, 600, 800, 1000]);
     t.fireTimer();
     for (const c of g.cats) for (const x of c.clues) x.dd = false;
@@ -533,7 +539,7 @@ test('Hard: the vote, the house category and the Final all come from the hard ba
     t.act(1, 'buzz');
     t.act(1, 'answer', { i: wrongI(t) });
     assert.strictEqual(g.scores.p1, -800);
-    assert.deepStrictEqual(t.drinks(), [0, 4, 0]);
+    assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
     t.cleanup();
   }
   // Off by default: the normal bank.

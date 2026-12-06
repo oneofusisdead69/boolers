@@ -309,6 +309,21 @@ function placeSeats() {
   });
 }
 
+// The leaderboard at the top of the sidebar: the drinks, in the Bool Games. A (Not) Bool game
+// isn't about drinking, so it shows the game's own scores instead (its screens' tvBoard(s):
+// { title, rows: [{ id, value, note }] }, best first), or nothing if it has no tvBoard (its
+// scores are on the TV already).
+function leaderboard(s, game) {
+  if (game?.menu === 'notBool') {
+    const own = PB.screens[s.gameType]?.tvBoard?.(s);
+    if (!own?.rows?.length) return '';
+    return `<div class="card tv-board"><h2>${esc(own.title)}</h2><ol>${own.rows.map((r) => `
+      <li>${PB.avatar(r.id, 'sm')}<span>${esc(PB.state.players.find((p) => p.id === r.id)?.name ?? '?')}</span><b>${esc(String(r.value))}</b><small>${esc(r.note || '')}</small></li>`).join('')}</ol></div>`;
+  }
+  const board = s.players.slice().sort((a, b) => b.drinks - a.drinks || (b.total || 0) - (a.total || 0));
+  return `<div class="card tv-board"><h2>🍺 Leaderboard</h2><ol>${board.map((p) => `
+      <li>${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}</span><b>${p.drinks}</b><small>${p.total || 0} tonight</small></li>`).join('')}</ol></div>`;
+}
 // The birthday person's perk, in the Bool Games (lib/birthday.js).
 const PERK = '🎂 Birthday perk: +1 sip to hand out';
 
@@ -318,10 +333,8 @@ function sidebar(s) {
   let rules = PB.screens[s.gameType]?.tvRules?.(s, game?.rules || []) || game?.rules || [];
   // (At the Birthday venue, with someone's birthday picked, in a Bool game: their perk.)
   if (s.birthday && PB.birthdayPerk(s, s.birthday.id)) rules = [...rules, `${PERK} (${s.birthday.name})`];
-  const board = s.players.slice().sort((a, b) => b.drinks - a.drinks || (b.total || 0) - (a.total || 0));
   return `
-    <div class="card tv-board"><h2>🍺 Leaderboard</h2><ol>${board.map((p) => `
-      <li>${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}</span><b>${p.drinks}</b><small>${p.total || 0} tonight</small></li>`).join('')}</ol></div>
+    ${leaderboard(s, game)}
     ${rules.length ? `<div class="card tv-rules-card"><h2>📜 ${esc(game.name)}</h2><ul class="tv-rules">${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
     ${PB.feed(5)}`;
 }
