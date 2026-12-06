@@ -1,24 +1,11 @@
 // Screens for Bool Jeopardy. Server logic: games/jeopardy.js
 (() => {
   const { esc, name } = PB;
-  // The wager being built on this phone (sips in the Final, $ on a Daily Double), reset for each
-  // new one.
-  let wager = null;
-  let wagerFor = null;
+  // The wager being built on this phone ($, on a Daily Double or in the Final), with its own
+  // limits, reset for each new one.
   let dollars = null;
   let dollarsFor = null;
-  // The full-screen "settle your tabs" flash plays once per clue.
-  let flash = { key: null, at: 0 };
-
-  // "8 sips" → "1 shot + 3 sips" (as Shot Poker says it).
-  const shotText = (sips, perShot) => {
-    const shots = Math.floor(sips / perShot);
-    const rest = sips % perShot;
-    const parts = [];
-    if (shots) parts.push(`${shots} shot${shots === 1 ? '' : 's'}`);
-    if (rest || !shots) parts.push(PB.plural(rest, 'sip'));
-    return parts.join(' + ');
-  };
+  let limits = { lo: 0, hi: 0 };
   const money = (n) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
   const signed = (n) => (n > 0 ? `+${money(n)}` : money(n));
   const isMe = (s, id) => id === s.me && !PB.passAndPlay && !PB.isTV;
@@ -32,18 +19,15 @@
 
   // ---------- Pieces ----------
 
-  // Everyone's $ along the bottom: the picker marked, and who still owes.
+  // Everyone's $ along the bottom, the picker marked.
   function scores(s) {
     const g = s.game;
     const rows = g.order.map((id) => s.players.find((p) => p.id === id)).filter(Boolean)
       .sort((a, b) => (g.scores[b.id] || 0) - (g.scores[a.id] || 0));
     return `<div class="jp-scores">${rows.map((p) => {
-      const d = g.debts[p.id];
-      const owes = d && !d.paid;
       return `<div class="jp-score ${p.id === g.pickerId && ['board', 'ddWager'].includes(s.phase) ? 'picker' : ''} ${p.connected ? '' : 'offline'}" style="--pc:${colour(p.id)}">
         ${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}${isMe(s, p.id) ? ' (you)' : ''}</span>
         <b class="${(g.scores[p.id] || 0) < 0 ? 'neg' : ''}">${money(g.scores[p.id] || 0)}</b>
-        ${owes ? `<small class="jp-owes">☠️ ${esc(d.text)}</small>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
@@ -99,92 +83,45 @@
   // Who got what on this clue.
   function results(s, list) {
     if (!list?.length) return '';
-    const g = s.game;
-    const k = g.clue;
     return `<ul class="jp-results">${list.map((x) => {
-      const sips = k?.dd ? 0 : k?.sips; // (a Daily Double is points only)
       const what = x.right ? 'got it' : x.left ? 'left' : x.timeout ? 'ran out of time' : 'missed';
-      const tab = !x.right && !x.left && sips ? ` · 🍺 ${esc(shotText(sips, g.perShot))} on the tab` : '';
-      return `<li class="${x.right ? 'ok' : 'bad'}">${PB.avatar(x.id, 'sm')}<span><b>${esc(realName(s, x.id))}</b> ${what}${tab}</span><em>${x.delta ? signed(x.delta) : ''}</em></li>`;
+      return `<li class="${x.right ? 'ok' : 'bad'}">${PB.avatar(x.id, 'sm')}<span><b>${esc(realName(s, x.id))}</b> ${what}</span><em>${x.delta ? signed(x.delta) : ''}</em></li>`;
     }).join('')}</ul>`;
   }
 
-  // A sip wager: − / + and the most there is.
-  function wagerPicker(s, key, act, label) {
-    const g = s.game;
-    if (wagerFor !== key) { wager = Math.min(g.cap, Math.max(1, Math.round(g.cap / 3))); wagerFor = key; }
-    return `<div class="card jp-wager">
-      <div class="ld-qty">
-        <button class="secondary" data-jp="step" data-step="-1" ${wager <= 1 ? 'disabled' : ''}>−</button>
-        <b>${wager}</b>
-        <button class="secondary" data-jp="step" data-step="1" ${wager >= g.cap ? 'disabled' : ''}>+</button>
-      </div>
-      <div class="sp-quick">
-        <button class="secondary" data-jp="set" data-to="${Math.min(g.cap, g.perShot)}">1 shot</button>
-        <button class="secondary" data-jp="set" data-to="${g.cap}">Max (${g.cap})</button>
-      </div>
-      <button data-act="${act}" data-sips="${wager}">${label} ${esc(shotText(wager, g.perShot))}<small>Right: +${money(wager * 200)} · Wrong: they're on your tab</small></button>
-    </div>`;
-  }
-
-  // The Daily Double's wager, in $ like the show: − / + $100, $500, or all in (the most you can:
-  // your score, or $1000 if that's more). Points only: no sips either way.
-  function ddPicker(s) {
-    const k = s.game.clue;
-    const lo = k.ddMin;
-    const hi = k.ddMax;
-    const key = `dd:${s.game.clueNo}`;
-    if (dollarsFor !== key) { dollars = Math.min(hi, 500); dollarsFor = key; }
+  // A wager in $, like the show: − / + $100, a middle amount, or all in (the most you can: your
+  // score, or $1000 if that's more). `key` starts a fresh one; `allIn` names the all-in button.
+  function moneyPicker({ key, lo, hi, start, act, allIn }) {
+    if (dollarsFor !== key) { dollars = start; dollarsFor = key; }
+    limits = { lo, hi };
     dollars = Math.min(hi, Math.max(lo, dollars));
+    const mid = Math.min(hi, 500);
     return `<div class="card jp-wager">
       <div class="ld-qty jp-dollars">
-        <button class="secondary" data-jp="dd" data-step="-100" ${dollars <= lo ? 'disabled' : ''}>−</button>
+        <button class="secondary" data-jp="step" data-step="-100" ${dollars <= lo ? 'disabled' : ''}>−</button>
         <b>${money(dollars)}</b>
-        <button class="secondary" data-jp="dd" data-step="100" ${dollars >= hi ? 'disabled' : ''}>+</button>
+        <button class="secondary" data-jp="step" data-step="100" ${dollars >= hi ? 'disabled' : ''}>+</button>
       </div>
       <div class="sp-quick">
-        <button class="secondary" data-jp="ddSet" data-to="${Math.min(hi, 500)}">$500</button>
-        <button class="secondary jp-allin" data-jp="ddSet" data-to="${hi}">True Daily Double (${money(hi)})</button>
+        ${lo === 0 ? `<button class="secondary" data-jp="set" data-to="0">$0</button>` : ''}
+        <button class="secondary" data-jp="set" data-to="${mid}">${money(mid)}</button>
+        <button class="secondary jp-allin" data-jp="set" data-to="${hi}">${allIn} (${money(hi)})</button>
       </div>
-      <button data-act="wager" data-amount="${dollars}">Wager ${money(dollars)}<small>Right: +${money(dollars)} · Wrong: −${money(dollars)} · no sips either way</small></button>
-    </div>`;
-  }
-  const ddLine = (s) => `<p class="center">Wager $${s.game.clue.ddMin} to ${money(s.game.clue.ddMax)} before you see the clue. Only you answer. Points only: no sips.</p>`;
-
-  // Tabs to settle. In the middle of a clue it's a card (the buzzer stays in reach); between
-  // clues it's Shot Poker's "All debts must be paid" flash right across the screen.
-  function myTab(s) {
-    const d = s.game.debts[s.me];
-    if (!d || d.paid || PB.isTV) return '';
-    return `<div class="card jp-owe"><span>☠️ ${PB.passAndPlay ? `${esc(name(s.me))} owes` : 'You owe'} <b>${esc(d.text)}</b></span><button class="sp-pay" data-act="paid">☠️🥃 Tab settled</button></div>`;
-  }
-  function debtFlash(s) {
-    const g = s.game;
-    if (!g.unpaid.length) return '';
-    const mine = g.debts[s.me] && !g.debts[s.me].paid && !PB.isTV;
-    const key = `${g.clueNo}:${s.phase}`;
-    if (flash.key !== key) flash = { key, at: Date.now() };
-    const elapsed = Date.now() - flash.at;
-    const text = s.phase === 'over' ? 'Settle your tabs…' : g.left ? 'All tabs must be settled before the next clue…' : 'All tabs must be settled before the Final…';
-    return `${elapsed < 2600 ? `<div class="sp-takeover" style="animation-delay:-${elapsed}ms"><span>☠️ ${text.toUpperCase()}</span></div>` : ''}
-    <div class="sp-flash">
-      <div class="sp-flash-text">☠️ ${text}</div>
-      <ul class="sp-flash-list">${Object.entries(g.debts).map(([id, d]) => `
-        <li class="${d.paid ? 'paid' : ''}">${PB.avatar(id, 'sm')}<b>${esc(realName(s, id))}</b><span>${esc(d.text)}</span><em>${d.paid ? '✅ Settled' : '⏳ Owes'}</em></li>`).join('')}</ul>
-      ${mine ? '<button class="sp-settle" data-act="paid">☠️🥃 Tab settled</button>' : ''}
+      <button data-act="${act}" data-amount="${dollars}">Wager ${money(dollars)}<small>Right: +${money(dollars)} · Wrong: −${money(dollars)}</small></button>
     </div>`;
   }
 
-  // This game's drinks in shots and sips, and the whole night's.
-  function tab(s) {
-    const g = s.game;
-    const { head, hidden } = PB.tabHead('🍺 Tab');
-    if (hidden) return `<div class="card sp-tab">${head}</div>`;
-    const rows = s.players.slice().sort((a, b) => b.drinks - a.drinks || (b.total || 0) - (a.total || 0));
-    return `<div class="card sp-tab">${head}
-      <ul><li class="sp-tab-head"><span></span><small>This game</small><small>Tonight</small></li>${rows.map((p) => `
-      <li class="${p.connected ? '' : 'offline'}">${PB.avatar(p.id, 'sm')}<span>${esc(p.name)}${isMe(s, p.id) ? ' (you)' : ''}</span>
-        <b>${p.drinks ? esc(shotText(p.drinks, g.perShot)) : '–'}</b><em>${PB.plural(p.total || 0, 'sip')}</em></li>`).join('')}</ul></div>`;
+  // The Daily Double's wager: $5 up to your score or $1000.
+  function ddPicker(s) {
+    const k = s.game.clue;
+    return moneyPicker({ key: `dd:${s.game.clueNo}`, lo: k.ddMin, hi: k.ddMax, start: Math.min(k.ddMax, 500), act: 'wager', allIn: 'True Daily Double' });
+  }
+  const ddLine = (s) => `<p class="center">Wager $${s.game.clue.ddMin} to ${money(s.game.clue.ddMax)} before you see the clue. Only you answer.</p>`;
+
+  // The Final's wager: $0 up to your score or $1000.
+  function finalPicker(s) {
+    const f = s.game.finalRound;
+    return moneyPicker({ key: `final:${s.me}`, lo: f.min, hi: f.max, start: Math.min(f.max, Math.round(f.max / 300) * 100), act: 'finalWager', allIn: 'All in' });
   }
 
   const banner = (title, sub = '') => `<div class="turn jp-head">${title}${sub ? `<span>${sub}</span>` : ''}</div>`;
@@ -235,16 +172,13 @@
   function boardScreen(s) {
     const g = s.game;
     const mine = g.pickerId === s.me;
-    const blocked = g.unpaid.length > 0;
     const head = !g.left
       ? banner('🏁 Board cleared', g.final ? 'The Final is next' : 'That’s the game')
-      : PB.turn(g.pickerId, blocked ? 'Tabs first, then the next clue' : mine ? 'Pick a clue' : 'Picking a clue…');
+      : PB.turn(g.pickerId, mine ? 'Pick a clue' : 'Picking a clue…');
     return `${head}
       ${lastLine(s)}
-      ${board(s, { tappable: mine && !blocked && !PB.isTV })}
-      ${scores(s)}
-      ${debtFlash(s)}
-      ${tab(s)}`;
+      ${board(s, { tappable: mine && !PB.isTV })}
+      ${scores(s)}`;
   }
 
   function ddScreen(s) {
@@ -290,7 +224,6 @@
     const between = g.stage === 'open' && k.options ? options(s, k.options, { wrong: k.wrong, picks: k.results }) : '';
     return `${clueCard(s)}
       ${below}
-      ${myTab(s)}
       ${between}
       ${results(s, k.results)}
       ${scores(s)}`;
@@ -306,7 +239,6 @@
       ${clueCard(s)}
       ${options(s, k.options, { answer: k.answer, wrong: k.wrong, mine, picks: k.results })}
       ${results(s, k.results)}
-      ${myTab(s)}
       ${scores(s)}`;
   }
 
@@ -315,18 +247,18 @@
     const f = g.finalRound;
     const waiting = s.players.filter((p) => p.connected && !f.wagered.includes(p.id)).map((p) => esc(realName(s, p.id)));
     return `<div class="jp-final-cat"><small>🏁 The Final · the category is</small><b>${esc(f.cat)}</b></div>
-      ${f.myWager
-        ? `<p class="center">Your wager: <b>${esc(shotText(f.myWager, g.perShot))}</b></p><p class="center muted">Waiting on ${waiting.join(', ') || 'nobody'}… ${g.relaxed ? '' : PB.timer()}</p>`
-        : `<p class="center">${PB.passAndPlay ? `<b>${esc(name(s.me))}</b>, wager` : 'Wager'} in secret, before you see the clue. ${g.relaxed ? '' : PB.timer()}</p>${wagerPicker(s, `final:${s.me}`, 'finalWager', 'Wager')}`}
+      ${f.myWager !== null
+        ? `<p class="center">Your wager: <b>${money(f.myWager)}</b></p><p class="center muted">Waiting on ${waiting.join(', ') || 'nobody'}… ${g.relaxed ? '' : PB.timer()}</p>`
+        : `<p class="center">${PB.passAndPlay ? `<b>${esc(name(s.me))}</b>, wager` : 'Wager'} in secret, before you see the clue: $0 to ${money(f.max)}. ${g.relaxed ? '' : PB.timer()}</p>${finalPicker(s)}`}
       ${scores(s)}`;
   }
 
   function finalAnswerScreen(s) {
     const g = s.game;
     const f = g.finalRound;
-    const canAnswer = f.myWager && f.myAnswer === null;
+    const canAnswer = f.myWager !== null && f.myAnswer === null;
     const waiting = s.players.filter((p) => p.connected && f.wagered.includes(p.id) && !f.answered.includes(p.id)).map((p) => esc(realName(s, p.id)));
-    return `<div class="jp-clue final"><div class="jp-clue-head"><span>🏁 Final · ${esc(f.cat)}</span><b>${f.myWager ? esc(shotText(f.myWager, g.perShot)) : ''}</b></div><p class="jp-q">${esc(f.q)}</p></div>
+    return `<div class="jp-clue final"><div class="jp-clue-head"><span>🏁 Final · ${esc(f.cat)}</span><b>${f.myWager !== null ? money(f.myWager) : ''}</b></div><p class="jp-q">${esc(f.q)}</p></div>
       ${canAnswer
         ? `<p class="center">${PB.passAndPlay ? `<b>${esc(name(s.me))}</b>, pick` : 'Pick'} your answer in secret ${g.relaxed ? '' : PB.timer()}</p>${options(s, f.options, { act: 'finalAnswer' })}`
         : `<p class="center muted">${f.myAnswer !== null ? '✓ Answer locked in. ' : ''}Waiting on ${waiting.join(', ') || 'nobody'}… ${g.relaxed ? '' : PB.timer()}</p>`}
@@ -341,7 +273,7 @@
       const r = fr[p.id];
       const pickText = r ? (r.pick === null ? 'no answer' : esc(g.finalRound.options[r.pick])) : '';
       return `<li class="${g.winners?.includes(p.id) ? 'won' : ''}" style="--pc:${colour(p.id)}"><i>${i + 1}</i>${PB.avatar(p.id, 'sm')}
-        <span><b>${esc(p.name)}</b>${r ? `<small>${r.right ? '✅' : '❌'} ${pickText} · wagered ${esc(shotText(r.wager, g.perShot))}${r.drinks ? ' · 🍺 owes it' : r.top && !r.right ? ' · top score: drinks nothing' : ''}</small>` : ''}</span>
+        <span><b>${esc(p.name)}</b>${r ? `<small>${r.right ? '✅' : '❌'} ${pickText} · wagered ${money(r.wager)}${r.delta ? ` · ${signed(r.delta)}` : ''}</small>` : ''}</span>
         <em class="${(g.scores[p.id] || 0) < 0 ? 'neg' : ''}">${money(g.scores[p.id] || 0)}</em></li>`;
     }).join('')}</ol>`;
   }
@@ -354,15 +286,13 @@
       ${f ? `<div class="jp-clue final"><div class="jp-clue-head"><span>🏁 Final · ${esc(f.cat)}</span><b></b></div><p class="jp-q">${esc(f.q)}</p></div>
         ${options(s, f.options, { answer: f.answer, mine: PB.passAndPlay ? null : f.myAnswer })}` : ''}
       <div class="card"><h2>Final standings</h2>${standings(s)}</div>
-      ${debtFlash(s)}
-      ${tab(s)}
       ${PB.feed(4)}`;
   }
 
 
   // ---------- With a TV: the phone is a controller ----------
   // The TV has the board, the clue and the scores. A phone only has what its player does: tick
-  // categories, pick a clue, BUZZ, answer, wager, settle up. Everything else is a pointer to the
+  // categories, pick a clue, BUZZ, answer, wager. Everything else is a pointer to the
   // TV and how you're doing.
 
   const controller = (s) => s.tv && !PB.isTV && !PB.passAndPlay;
@@ -372,15 +302,12 @@
     <small>📺 On the TV</small>
     <b>${id ? PB.avatar(id, 'lg') : ''}${text}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
 
-  // You, at the bottom: your $ and what you owe (with the button to settle it).
+  // You, at the bottom: your $ and where that puts you.
   function meBar(s) {
     const g = s.game;
-    const d = g.debts[s.me];
-    const owes = d && !d.paid;
     const rank = g.order.slice().sort((a, b) => (g.scores[b] || 0) - (g.scores[a] || 0)).indexOf(s.me) + 1;
-    return `<div class="jp-me ${owes ? 'owes' : ''}" style="--pc:${colour(s.me)}">
-      ${PB.avatar(s.me, 'sm')}${hardTag(s)}<b class="${(g.scores[s.me] || 0) < 0 ? 'neg' : ''}">${money(g.scores[s.me] || 0)}</b><small>${rank ? `#${rank} of ${g.order.length}` : ''}</small>
-      ${owes ? `<button class="sp-pay" data-act="paid">☠️🥃 ${esc(d.text)}: settled</button>` : ''}</div>`;
+    return `<div class="jp-me" style="--pc:${colour(s.me)}">
+      ${PB.avatar(s.me, 'sm')}${hardTag(s)}<b class="${(g.scores[s.me] || 0) < 0 ? 'neg' : ''}">${money(g.scores[s.me] || 0)}</b><small>${rank ? `#${rank} of ${g.order.length}` : ''}</small></div>`;
   }
 
   // The vote as a checklist.
@@ -410,13 +337,8 @@
   // The picker picks: each category, then its values left (no show board: that's on the TV).
   function ctlBoard(s) {
     const g = s.game;
-    const blocked = g.unpaid.length > 0;
-    if (!g.left) return `${lookUp(null, '🏁 Board cleared', g.final ? (blocked ? 'The Final starts once every tab is settled' : 'The Final is next') : '')}${meBar(s)}${debtFlash(s)}`;
-    if (g.pickerId !== s.me || blocked) {
-      const who = blocked ? null : g.pickerId;
-      const text = blocked ? '☠️ Settling tabs' : `${esc(name(g.pickerId))} is picking a clue`;
-      return `${lookUp(who, text, blocked ? `Then ${esc(name(g.pickerId))} picks the next clue` : '')}${meBar(s)}${debtFlash(s)}`;
-    }
+    if (!g.left) return `${lookUp(null, '🏁 Board cleared', g.final ? 'The Final is next' : '')}${meBar(s)}`;
+    if (g.pickerId !== s.me) return `${lookUp(g.pickerId, `${esc(name(g.pickerId))} is picking a clue`)}${meBar(s)}`;
     return `${PB.turn(g.pickerId, 'Pick a clue')}
       <div class="jp-picklist">${g.board.map((c, ci) => {
         const left = c.cells.map((x, r) => ({ ...x, r })).filter((x) => !x.used);
@@ -443,9 +365,8 @@
     const k = g.clue;
     const r = k.results.find((x) => x.id === s.me);
     if (!r) return '';
-    const sips = k.dd ? 0 : k.sips; // (a Daily Double is points only)
     return `<div class="jp-mine ${r.right ? 'ok' : 'bad'}">${r.right ? '✅ You got it' : r.timeout ? '⏱ Out of time' : '❌ You missed'}
-      <b>${r.delta ? signed(r.delta) : ''}</b>${!r.right && !r.left && sips ? `<small>🍺 ${esc(shotText(sips, g.perShot))} on your tab</small>` : ''}</div>`;
+      <b>${r.delta ? signed(r.delta) : ''}</b></div>`;
   }
 
   function ctlClue(s) {
@@ -483,13 +404,13 @@
     const f = g.finalRound;
     const head = `<p class="jp-ctl-head"><span>🏁 The Final</span><b>${esc(f.cat)}</b></p>`;
     if (s.phase === 'finalWager') {
-      if (f.myWager) {
+      if (f.myWager !== null) {
         const waiting = s.players.filter((p) => p.connected && !f.wagered.includes(p.id)).map((p) => esc(realName(s, p.id)));
-        return `${head}${lookUp(null, `✓ You wagered ${esc(shotText(f.myWager, g.perShot))}`, `Waiting on ${waiting.join(', ') || 'nobody'}… ${PB.timer()}`)}${meBar(s)}`;
+        return `${head}${lookUp(null, `✓ You wagered ${money(f.myWager)}`, `Waiting on ${waiting.join(', ') || 'nobody'}… ${PB.timer()}`)}${meBar(s)}`;
       }
-      return `${head}<p class="center">Wager in secret, before you see the clue ${PB.timer()}</p>${wagerPicker(s, `final:${s.me}`, 'finalWager', 'Wager')}${meBar(s)}`;
+      return `${head}<p class="center">Wager in secret, before you see the clue: $0 to ${money(f.max)} ${PB.timer()}</p>${finalPicker(s)}${meBar(s)}`;
     }
-    if (f.myWager && f.myAnswer === null) {
+    if (f.myWager !== null && f.myAnswer === null) {
       return `${head}${f.q ? `<p class="jp-ctl-q">${esc(f.q)}</p>` : ''}<p class="center">Pick your answer in secret ${PB.timer()}</p>${options(s, f.options, { act: 'finalAnswer' })}${meBar(s)}`;
     }
     const waiting = s.players.filter((p) => p.connected && f.wagered.includes(p.id) && !f.answered.includes(p.id)).map((p) => esc(realName(s, p.id)));
@@ -501,12 +422,11 @@
     const names = (g.winners || []).map((id) => esc(name(id))).join(' & ');
     const won = g.winners?.includes(s.me);
     const r = g.finalRound?.results?.find((x) => x.id === s.me);
-    const final = r ? `<div class="jp-mine ${r.right ? 'ok' : 'bad'}">🏁 Final: ${r.right ? '✅ right' : '❌ wrong'} <b>${signed(r.delta)}</b>${r.drinks ? `<small>🍺 ${esc(shotText(r.drinks, g.perShot))} on your tab</small>` : r.top && !r.right ? '<small>Top score: you drink nothing</small>' : ''}</div>` : '';
+    const final = r ? `<div class="jp-mine ${r.right ? 'ok' : 'bad'}">🏁 Final: ${r.right ? '✅ right' : '❌ wrong'} <b>${r.delta ? signed(r.delta) : '$0'}</b></div>` : '';
     return `<div class="turn jp-head jp-win">${won ? '🏆 You win!' : `🏆 ${names || 'Nobody'} win${g.winners?.length === 1 ? 's' : ''}`}<span>Bool Jeopardy</span></div>
       ${final}
       <div class="card"><h2>Final standings</h2>${standings(s)}</div>
-      ${meBar(s)}
-      ${debtFlash(s)}`;
+      ${meBar(s)}`;
   }
 
   function controllerScreen(s) {
@@ -524,17 +444,15 @@
 
   // ---------- TV ----------
 
-  // Scores down the side, with tabs to settle.
+  // Scores down the side.
   function tvSide(s) {
     const g = s.game;
     const rows = g.order.map((id) => s.players.find((p) => p.id === id)).filter(Boolean).sort((a, b) => (g.scores[b.id] || 0) - (g.scores[a.id] || 0));
     return `<div class="jp-side">${rows.map((p) => {
-      const d = g.debts[p.id];
       const active = (s.phase === 'board' || s.phase === 'ddWager') && p.id === g.pickerId ? 'picker'
         : g.clue?.buzzerId === p.id && s.phase === 'clue' ? 'buzzer' : '';
       return `<div class="jp-podium ${active} ${p.connected ? '' : 'offline'}" style="--pc:${colour(p.id)}">
         ${PB.avatar(p.id, '')}<span>${esc(p.name)}</span><b class="${(g.scores[p.id] || 0) < 0 ? 'neg' : ''}">${money(g.scores[p.id] || 0)}</b>
-        ${d ? `<small class="${d.paid ? 'paid' : ''}">${d.paid ? '✅' : '☠️'} ${esc(d.text)}</small>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
@@ -554,13 +472,13 @@
         break;
       }
       case 'board':
-        main = `${g.left && !g.unpaid.length ? turnFor(g.pickerId, 'picks') : ''}
+        main = `${g.left ? turnFor(g.pickerId, 'picks') : ''}
           ${board(s, { tv: true })}
-          ${g.unpaid.length ? `<div class="jp-tv-tabs">☠️ All tabs must be settled before ${g.left ? 'the next clue' : 'the Final'}… <span>${g.unpaid.map((id) => `${PB.avatar(id, 'sm')} ${esc(realName(s, id))}`).join(' · ')}</span></div>` : g.left ? `<p class="jp-tv-status">${PB.avatar(g.pickerId, 'sm')} ${esc(name(g.pickerId))} is picking a clue…</p>` : `<p class="jp-tv-status">🏁 Board cleared!</p>`}
+          ${g.left ? `<p class="jp-tv-status">${PB.avatar(g.pickerId, 'sm')} ${esc(name(g.pickerId))} is picking a clue…</p>` : `<p class="jp-tv-status">🏁 Board cleared!</p>`}
           ${lastLine(s)}`;
         break;
       case 'ddWager':
-        main = `${turnFor(g.pickerId, 'found the Daily Double!')}<div class="jp-dd tv"><b>DAILY<br>DOUBLE!</b><span>${esc(g.clue.cat)} · ${esc(name(g.pickerId))} is wagering $${g.clue.ddMin} to ${money(g.clue.ddMax)}…</span><small>Right wins the wager, wrong loses it. Points only, no sips.</small></div>`;
+        main = `${turnFor(g.pickerId, 'found the Daily Double!')}<div class="jp-dd tv"><b>DAILY<br>DOUBLE!</b><span>${esc(g.clue.cat)} · ${esc(name(g.pickerId))} is wagering $${g.clue.ddMin} to ${money(g.clue.ddMax)}…</span><small>Right wins the wager, wrong loses it.</small></div>`;
         break;
       case 'clue': {
         const k = g.clue;
@@ -602,8 +520,7 @@
         const names = (g.winners || []).map((id) => esc(name(id))).join(' & ');
         main = `<div class="jp-tv-title">🏆 ${names} win${g.winners?.length === 1 ? 's' : ''} Bool Jeopardy!</div>
           ${f ? `<div class="jp-clue final"><div class="jp-clue-head"><span>🏁 Final · ${esc(f.cat)}</span><b></b></div><p class="jp-q">${esc(f.q)}</p></div>${options(s, f.options, { answer: f.answer })}` : ''}
-          ${standings(s)}
-          ${g.unpaid.length ? `<div class="jp-tv-tabs">☠️ Settle your tabs: <span>${g.unpaid.map((id) => `${PB.avatar(id, 'sm')} ${esc(realName(s, id))}`).join(' · ')}</span></div>` : ''}`;
+          ${standings(s)}`;
         break;
       }
       default:
@@ -615,11 +532,8 @@
 
   PB.register('jeopardy', {
     reset() {
-      wager = null;
-      wagerFor = null;
       dollars = null;
       dollarsFor = null;
-      flash = { key: null, at: 0 };
     },
     // Sideways: the board or the clue on the left.
     stage: '.jp-board, .jp-clue, .jp-dd, .jp-final-cat, .jp-vote-grid, .jp-house, .jp-last',
@@ -660,16 +574,12 @@
       // Building a wager stays on this phone until it's sent.
       document.querySelectorAll('[data-jp]').forEach((b) => {
         b.onclick = () => {
-          const cap = s.game.cap;
-          const k = s.game.clue;
-          if (b.dataset.jp === 'step') wager = Math.min(cap, Math.max(1, wager + Number(b.dataset.step)));
-          else if (b.dataset.jp === 'set') wager = Number(b.dataset.to);
-          // $ on a Daily Double: up from $5 goes to $100, then in hundreds.
-          else if (b.dataset.jp === 'dd') {
+          // In hundreds (a Daily Double's $5 goes up to $100 first).
+          if (b.dataset.jp === 'step') {
             const up = Number(b.dataset.step) > 0;
             const to = up ? (dollars < 100 ? 100 : dollars + 100) : dollars - 100;
-            dollars = Math.min(k.ddMax, Math.max(k.ddMin, to));
-          } else if (b.dataset.jp === 'ddSet') dollars = Number(b.dataset.to);
+            dollars = Math.min(limits.hi, Math.max(limits.lo, to));
+          } else if (b.dataset.jp === 'set') dollars = Number(b.dataset.to);
           PB.rerender();
         };
       });
