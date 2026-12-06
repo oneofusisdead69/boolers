@@ -25,7 +25,7 @@ const KINDS = {
   barrier: ['tyres', 'fence', 'rail', 'rope', 'wall', 'hedge', 'neon', 'candy', 'bunting', 'none'],
   stack: ['tyres', 'graves', 'drums', 'barrels', 'hay', 'presents', 'speakers', 'stools', 'chips', 'rocks', 'topiary', 'none'],
   tree: ['pine', 'dead', 'round', 'autumn', 'cypress', 'palm', 'cactus', 'lamp', 'rock', 'none'],
-  gantry: ['gantry', 'arch', 'neon', 'torch'],
+  gantry: ['gantry', 'arch', 'neon', 'torch', 'balloons'],
 };
 const hex = /^#[0-9a-f]{6}$/i;
 const rgb = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => x >= 0 && x <= 1);
@@ -72,4 +72,10 @@ test('every venue has a race of its own, and every look a room can be in comes o
   const tg = themeOf({ look: 'thanksgiving', style: 'thanksgiving', game: { weather: 'leaves' } });
   assert.deepStrictEqual([tg.ground, tg.verge, tg.barrier, tg.stack, tg.tree, tg.sky.skyline], ['stubble', 'fallen', 'rail', 'hay', 'autumn', 'farm']);
   assert.strictEqual(wxOf({ look: 'thanksgiving', style: 'thanksgiving', game: { weather: 'leaves' } }).fall, 'leaves');
+  // And a birthday's a garden party: the lawn, confetti on the verges, bunting, presents in party
+  // colours, a balloon arch over the start, balloons along the fence; confetti coming down.
+  const bd = themeOf({ look: 'birthday', style: 'birthday', game: { weather: 'confetti' } });
+  assert.deepStrictEqual([bd.ground, bd.verge, bd.barrier, bd.stack, bd.gantry, bd.along.kind], ['meadow', 'confetti', 'bunting', 'presents', 'balloons', 'balloons']);
+  assert.ok(bd.gifts.every((c) => hex.test(c)));
+  assert.strictEqual(wxOf({ look: 'birthday', style: 'birthday', game: { weather: 'confetti' } }).fall, 'confetti');
 });

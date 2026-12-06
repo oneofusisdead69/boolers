@@ -312,6 +312,8 @@ test('weather: picked for each race, fitted to the room, and bots finish in ever
   assert.deepStrictEqual([...many({ style: 'halloween' })].sort(), ['fog', 'night'], 'always dark at Halloween');
   assert.deepStrictEqual([...many({ style: 'thanksgiving' })].sort(), ['clear', 'leaves', 'sunset'], 'autumn on the farm');
   assert.ok(![...many({ style: 'dive' })].includes('leaves'), 'the leaves are Thanksgiving\'s');
+  assert.deepStrictEqual([...many({ style: 'birthday' })].sort(), ['clear', 'confetti', 'night'], 'a party');
+  assert.ok(![...many({ style: 'dive' })].includes('confetti'), 'the confetti is the birthday\'s');
   t.cleanup();
   for (const weather of Object.keys(game.WEATHERS)) {
     const t2 = setup(game, 3, { track: 'pretzel', laps: 2 });
@@ -337,6 +339,22 @@ test('Thanksgiving: a race on the farm, told the harvest way, and the bots finis
   assert.ok(t.room.feed.some((f) => /^🥧 .* wins race 1, and gets the first slice of pie!$/.test(f.text)), 'a harvest win');
   t.act(0, 'nextRace');
   assert.ok(['leaves', 'sunset', 'clear'].includes(g.weather));
+  t.cleanup();
+});
+
+test('Birthday: a race at the party, told the party way, and the bots finish in the confetti', () => {
+  const t = setup(game, 3, { track: 'hairpin', laps: 2 });
+  t.room.style = 'birthday';
+  t.room.game.weather = 'confetti';
+  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  assert.ok(t.room.feed.some((f) => f.text.startsWith('🎈 Race 1 is off') && f.text.endsWith('Party on!')), 'a party start');
+  for (const p of t.room.players) p.bot = 'npc';
+  runRace(t);
+  const g = t.room.game;
+  for (const r of g.result) assert.ok(r.time != null, `${r.id} finished`);
+  assert.ok(t.room.feed.some((f) => /^🎂 .* wins race 1, and gets the first slice of cake!$/.test(f.text)), 'a party win');
+  t.act(0, 'nextRace');
+  assert.ok(['confetti', 'night', 'clear'].includes(g.weather));
   t.cleanup();
 });
 
