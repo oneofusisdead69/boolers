@@ -3,9 +3,8 @@ const assert = require('node:assert');
 const { setup } = require('./helpers');
 const game = require('../games/trackRacing');
 
-// Bets from everyone, then the race off the line (through the 3-2-1).
-function startRace(t, bets) {
-  bets.forEach(([car, sips], i) => t.act(i, 'bet', { car, sips }));
+// The host starts the race, off the line (through the 3-2-1).
+function startRace(t) {
   t.act(0, 'startRace');
   assert.strictEqual(t.room.game.phase, 'countdown');
   for (let i = 0; i < 3; i++) t.fireTimer();
@@ -58,7 +57,7 @@ test('every track: parts of the loop stay apart, and bots lap it in 12 to 32 sec
     const levels = tr.hard ? ['booler', 'baller', 'npc'] : ['baller'];
     for (const level of levels) {
       const t = setup(game, 3, { track: id, laps: 2 });
-      startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+      startRace(t);
       for (const p of t.room.players) p.bot = level;
       runRace(t);
       const g = t.room.game;
@@ -100,7 +99,7 @@ test('the normal tracks stay flat; the hard maps are narrower, hilly and in a mi
 
 test('figure eight: cars on the bridge and under it pass through each other, and keep their place in the race', () => {
   const t = setup(game, 2, { track: 'figure8', laps: 2 });
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   const g = t.room.game;
   const tr = game.trackOf('figure8');
   // The two samples where the loop crosses: one high, one low.
@@ -129,22 +128,30 @@ test('figure eight: cars on the bridge and under it pass through each other, and
   t.cleanup();
 });
 
-test('betting: on any car in the race, up to the max', () => {
-  const t = setup(game, 3, { maxBet: 3 });
-  t.act(0, 'bet', { car: 'p0', sips: 2 });
-  t.act(1, 'bet', { car: 'p0', sips: 4 });
-  t.act(2, 'bet', { car: 'nobody', sips: 1 });
-  // (Everyone starts with a sip on themselves: a bet that isn't a valid one leaves that.)
-  assert.deepStrictEqual(t.room.game.bets, { p0: { pick: 'p0', sips: 2 }, p1: { pick: 'p1', sips: 1 }, p2: { pick: 'p2', sips: 1 } });
-  assert.deepStrictEqual(t.room.game.autoBets, { p1: true, p2: true });
+test('on the grid: only the host starts the race; no bets, no sips', () => {
+  const t = setup(game, 3);
+  assert.strictEqual(t.room.game.phase, 'grid');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
   t.act(1, 'startRace');
-  assert.strictEqual(t.room.game.phase, 'betting', 'only the host starts');
+  assert.strictEqual(t.room.game.phase, 'grid', 'only the host starts');
+  t.act(1, 'bet', { car: 'p0', sips: 2 }); // (an old phone's bet: nothing)
+  assert.strictEqual(t.room.game.bets, undefined);
+  const v = t.view(1);
+  for (const k of ['bets', 'myBet', 'maxBet', 'multiplier', 'payout', 'drank', 'lastSips', 'autoBet']) assert.ok(!(k in v), `no ${k}`);
+  assert.deepStrictEqual(v.points, { p0: 0, p1: 0, p2: 0 });
+  t.act(0, 'startRace');
+  assert.strictEqual(t.room.game.phase, 'countdown');
   t.cleanup();
+});
+
+test('no drinking options, and no drink words in the rules', () => {
+  assert.deepStrictEqual(game.options.map((o) => o.id), ['laps', 'track', 'races']);
+  assert.doesNotMatch(JSON.stringify([game.description, game.rules, game.options]), /sip|drink|shot|\btabs?\b|\bbets?\b/i);
 });
 
 test('drive input is clamped and quiet; nothing moves before GO', () => {
   const t = setup(game, 2);
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   const r = game.handle(t.room, t.player(0), { type: 'drive', steer: 5, gas: 1, brake: 'x' }, t.ctx);
   assert.strictEqual(r, 'quiet');
   const car = t.room.game.cars.find((c) => c.id === 'p0');
@@ -159,7 +166,7 @@ test('the race ticks quietly, sending the cars as a signal', () => {
   const signals = [];
   const t = setup(game, 2);
   t.ctx.signal = (room, event, data) => signals.push({ event, data });
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   t.fireTimer();
   assert.strictEqual(signals.at(-1).event, 'cars');
   assert.strictEqual(signals.at(-1).data.c.length, 2);
@@ -168,7 +175,7 @@ test('the race ticks quietly, sending the cars as a signal', () => {
 
 test('the race keeps to the wall clock: a late tick catches up and the next is set for its own time', () => {
   const t = setup(game, 2);
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   const g = t.room.game;
   // On time: one step, and the next tick due a step after this one was.
   g.clock = Date.now() + 5;
@@ -193,7 +200,7 @@ test('the race keeps to the wall clock: a late tick catches up and the next is s
 
 test('laps go out with the cars, not as a whole new state: only a finish is broadcast', () => {
   const t = setup(game, 3, { track: 'bar', laps: 2 });
-  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  startRace(t);
   for (const p of t.room.players) p.bot = 'booler';
   const g = t.room.game;
   const sent = [];
@@ -218,7 +225,7 @@ test('laps go out with the cars, not as a whole new state: only a finish is broa
 test('bots in a race with nothing to toot about look again in a while', () => {
   const t = setup(game, 2);
   t.room.players[1].bot = 'baller';
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   const g = t.room.game;
   const car = g.cars.find((c) => c.id === 'p1');
   car.honkAt = g.t; // (just tooted)
@@ -230,63 +237,117 @@ test('bots in a race with nothing to toot about look again in a while', () => {
   t.cleanup();
 });
 
-test('bots drive the whole race; losers drink, the winner hands out, last place drinks', () => {
-  const t = setup(game, 4, { track: 'bar', laps: 2, lastSips: 2, multiplier: 2 });
+test('bots drive the whole race; points by place and the fastest lap; nobody drinks', () => {
+  const t = setup(game, 4, { track: 'bar', laps: 2, races: 3 });
   for (const p of t.room.players.slice(1)) p.bot = 'baller';
   t.room.players[0].bot = 'booler';
-  startRace(t, [['p0', 2], ['p1', 1], ['p2', 1], ['p3', 3]]);
+  startRace(t);
   const ticks = runRace(t);
   const g = t.room.game;
-  assert.ok(g.phase === 'payout' || g.phase === 'results', `the race ended (${g.phase} after ${ticks} ticks)`);
+  assert.strictEqual(g.phase, 'results', `the race ended (${g.phase} after ${ticks} ticks)`);
   assert.ok(g.cars.some((c) => c.finished != null), 'someone finished');
   assert.strictEqual(g.result.length, 4);
   const winner = g.result[0].id;
-  const last = g.result[3].id;
-  for (const [id, b] of Object.entries(g.bets)) {
-    const expected = (b.pick === winner ? 0 : b.sips) + (id === last ? 2 : 0);
-    assert.strictEqual(t.room.players.find((p) => p.id === id).drinks, expected, `${id} drank right`);
-  }
-  if (g.phase === 'payout') {
-    const id = Object.keys(g.payout)[0];
-    const alloc = game.bot(t.room, t.room.players.find((p) => p.id === id), t.ctx, 0.6).alloc;
-    game.handle(t.room, t.room.players.find((p) => p.id === id), { type: 'give', alloc }, t.ctx);
-    assert.strictEqual(g.phase, 'results');
-  }
+  const won = g.result[0].pts;
+  // 10, 7, 5, 3 by place (if they finished), and one more for the fastest lap.
+  const fastest = g.cars.filter((c) => c.finished != null).sort((a, b) => a.best - b.best)[0].id;
+  g.result.forEach((r, i) => {
+    const want = (r.time != null ? [10, 7, 5, 3][i] : 0) + (r.id === fastest ? 1 : 0);
+    assert.strictEqual(r.pts, want, `${r.id} scored right`);
+    assert.strictEqual(g.points[r.id], want);
+    assert.strictEqual(r.fastest, r.id === fastest);
+  });
+  assert.ok(g.cars.every((c) => c.finished == null || c.best > 0), 'every finisher has a best lap');
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0, 0], 'points only');
+  assert.ok(!t.events.some((e) => e.event === 'drink'));
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
+  assert.deepStrictEqual(t.bot(0), { type: 'nextRace' });
   t.act(0, 'nextRace');
-  assert.strictEqual(g.phase, 'betting');
+  assert.strictEqual(g.phase, 'grid');
   assert.strictEqual(g.race, 2);
-  // The winner starts at the back of the grid.
+  // The winner starts at the back of the grid; the points carry on.
   assert.strictEqual(g.cars.at(-1).id, winner);
+  assert.strictEqual(g.points[winner], won);
+  t.cleanup();
+});
+
+test('the championship: points add up race to race, and after the last race the most points is the champion', () => {
+  const t = setup(game, 3, { track: 'bar', laps: 2, races: 2 });
+  const g = t.room.game;
+  startRace(t);
+  runRace(t);
+  assert.strictEqual(g.phase, 'results');
+  const after1 = { ...g.points };
+  t.act(0, 'nextRace');
+  startRace(t);
+  runRace(t);
+  assert.strictEqual(g.phase, 'over', 'two races of two: done');
+  for (const r of g.result) assert.strictEqual(g.points[r.id], after1[r.id] + r.pts);
+  const best = Math.max(...Object.values(g.points));
+  assert.strictEqual(g.points[g.winnerId], best);
+  assert.strictEqual(t.view(1).winnerId, g.winnerId);
+  assert.strictEqual(t.view(1).table[0], g.winnerId);
+  assert.deepStrictEqual(game.waitingOn(t.room), [], 'over');
+  t.act(0, 'nextRace');
+  assert.strictEqual(g.phase, 'over', 'no race after the last');
+  assert.ok(t.room.feed.some((f) => /is the champion, with \d+ points!$/.test(f.text)));
+  assert.deepStrictEqual(t.drinks(), [0, 0, 0]);
+  t.cleanup();
+
+  // No limit: it goes on till the host ends it.
+  const u = setup(game, 2, { track: 'bar', laps: 2, races: 0 });
+  startRace(u);
+  runRace(u);
+  u.act(0, 'nextRace');
+  startRace(u);
+  runRace(u);
+  assert.strictEqual(u.room.game.phase, 'results');
+  u.cleanup();
+});
+
+test('ties on points go to the most race wins', () => {
+  const t = setup(game, 2, { track: 'bar', laps: 2, races: 1 });
+  const g = t.room.game;
+  startRace(t);
+  runRace(t);
+  assert.strictEqual(g.phase, 'over');
+  assert.strictEqual(g.winnerId, t.view(0).table[0]);
+  assert.strictEqual(g.winnerId, g.result[0].id, 'one race: its winner has the most points');
+  // (Made up: level on points, p1 with more wins.)
+  g.points = { p0: 20, p1: 20 };
+  g.wins = { p0: 1, p1: 2 };
+  assert.deepStrictEqual(t.view(0).table, ['p1', 'p0']);
   t.cleanup();
 });
 
 test('nobody drives: the race is still called in the end', () => {
   const t = setup(game, 2, { laps: 2 });
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   let n = 0;
   while (t.room.game.phase === 'race' && n++ < 10000) t.fireTimer();
   assert.notStrictEqual(t.room.game.phase, 'race');
   assert.ok(t.room.game.result.every((r) => r.time === null));
+  assert.ok(t.room.game.result.every((r) => r.pts === 0), 'no points for not finishing');
   t.cleanup();
 });
 
-test('a joiner before the lights gets a car and a sip on themselves; only the host is waited on', () => {
+test('a joiner before the lights gets a car and a place in the championship; only the host is waited on', () => {
   const t = setup(game, 2);
   const p = { id: 'p9', name: 'Late', drinks: 0, connected: true };
   t.room.players.push(p);
   game.onJoin(t.room, p, t.ctx);
   assert.ok(t.room.game.racers.includes('p9'));
   assert.strictEqual(t.room.game.cars.length, 3);
-  assert.deepStrictEqual(t.room.game.bets.p9, { pick: 'p9', sips: 1 });
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'everyone has a bet: the host starts when they like');
-  startRace(t, [['p0', 1], ['p1', 1], ['p9', 1]]);
+  assert.strictEqual(t.room.game.points.p9, 0);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'the host starts when they like');
+  startRace(t);
   assert.deepStrictEqual(game.waitingOn(t.room), []);
   t.cleanup();
 });
 
 test('honks: racers only, not too often', () => {
   const t = setup(game, 2);
-  startRace(t, [['p0', 1], ['p1', 1]]);
+  startRace(t);
   for (let i = 0; i < 50; i++) t.fireTimer();
   t.act(0, 'honk');
   assert.deepStrictEqual(t.room.game.honks, ['p0']);
@@ -316,7 +377,7 @@ test('weather: picked for each race, fitted to the room, and bots finish in ever
   for (const weather of Object.keys(game.WEATHERS)) {
     const t2 = setup(game, 3, { track: 'pretzel', laps: 2 });
     t2.room.game.weather = weather;
-    startRace(t2, [['p0', 1], ['p1', 1], ['p2', 1]]);
+    startRace(t2);
     for (const p of t2.room.players) p.bot = 'npc';
     runRace(t2);
     for (const r of t2.room.game.result) assert.ok(r.time != null && r.time / 2 < 32, `${weather}: ${r.id} finished (${r.time})`);
@@ -328,7 +389,7 @@ test('Thanksgiving: a race on the farm, told the harvest way, and the bots finis
   const t = setup(game, 3, { track: 'hairpin', laps: 2 });
   t.room.style = 'thanksgiving';
   t.room.game.weather = 'leaves';
-  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  startRace(t);
   assert.ok(t.room.feed.some((f) => f.text.startsWith('🦃 Race 1 is off') && f.text.endsWith('Gobble gobble!')), 'a harvest start');
   for (const p of t.room.players) p.bot = 'npc';
   runRace(t);
@@ -343,7 +404,7 @@ test('Thanksgiving: a race on the farm, told the harvest way, and the bots finis
 test('Halloween: a dark race, told spookily, and the bots still finish', () => {
   const t = setup(game, 3, { track: 'hairpin', laps: 2 });
   t.room.style = 'halloween';
-  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  startRace(t);
   assert.ok(t.room.feed.some((f) => f.text.startsWith('👻 BOO! Race 1 is off')), 'a spooky start');
   for (const p of t.room.players) p.bot = 'npc';
   runRace(t);
@@ -373,7 +434,7 @@ test('cars: a look is checked against the lists, and anything unknown is the pla
   const fresh = setup(game, 2);
   assert.strictEqual(fresh.view(0).myLook, null, 'nobody has picked yet');
   assert.strictEqual(fresh.view(0).looks.p1.body, 'sports');
-  assert.deepStrictEqual(game.waitingOn(fresh.room), ['p0'], 'picking a car (or another bet) is up to you: only the host is waited on');
+  assert.deepStrictEqual(game.waitingOn(fresh.room), ['p0'], 'picking a car is up to you: only the host is waited on');
   t.cleanup();
   fresh.cleanup();
 });
@@ -382,11 +443,11 @@ test('cars: kept from race to race, and not changed mid-race; it makes no differ
   const t = setup(game, 3, { track: 'bar', laps: 2 });
   t.act(0, 'car', { body: 'hotrod', extra: 'flames' });
   t.act(1, 'car', { body: 'buggy', extra: 'cone' });
-  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  startRace(t);
   t.act(0, 'car', { body: 'pickup' });
   assert.strictEqual(t.room.game.looks.p0.body, 'hotrod', 'not while racing');
   runRace(t);
-  assert.ok(['payout', 'results'].includes(t.room.game.phase));
+  assert.ok(['results', 'over'].includes(t.room.game.phase));
   // After the flag (the results screen's "Edit car") it can change again.
   t.act(1, 'car', { body: 'van', extra: 'spoiler' });
   t.room.game.phase = 'results';
@@ -400,33 +461,7 @@ test('cars: kept from race to race, and not changed mid-race; it makes no differ
   t.cleanup();
 });
 
-test('bets: everyone starts with a sip on themselves, paid out as any bet; bots make their own', () => {
-  const t = setup(game, 3, { track: 'bar', laps: 2, lastSips: 0, multiplier: 2 });
-  const g = t.room.game;
-  assert.deepStrictEqual(g.bets, { p0: { pick: 'p0', sips: 1 }, p1: { pick: 'p1', sips: 1 }, p2: { pick: 'p2', sips: 1 } });
-  assert.strictEqual(t.view(1).myBet.sips, 1);
-  assert.strictEqual(t.view(1).autoBet, true);
-  t.act(1, 'bet', { car: 'p0', sips: 3 });
-  assert.strictEqual(t.view(1).autoBet, false, 'changed');
-  t.act(0, 'startRace');
-  assert.strictEqual(g.phase, 'countdown', 'the host can start straight away');
-  for (let i = 0; i < 3; i++) t.fireTimer();
-  runRace(t);
-  const winner = g.result[0].id;
-  for (const p of t.room.players) {
-    const b = g.bets[p.id];
-    if (b.pick === winner) assert.strictEqual(g.payout[p.id].total, b.sips * 2, `${p.id} hands out`);
-    else assert.strictEqual(p.drinks, b.sips, `${p.id} drinks their bet`);
-  }
-  // Next race: a sip on yourself again.
-  if (g.phase === 'payout') for (const id of Object.keys(g.payout)) game.handle(t.room, t.room.players.find((p) => p.id === id), { type: 'give', alloc: game.bot(t.room, t.room.players.find((p) => p.id === id), t.ctx, 0.6)?.alloc || JSON.stringify({ [t.room.players.find((p) => p.id !== id).id]: g.payout[id].total }) }, t.ctx);
-  t.room.game.phase = 'results';
-  t.act(0, 'nextRace');
-  assert.deepStrictEqual(g.bets.p1, { pick: 'p1', sips: 1 });
-  t.cleanup();
-});
-
-test('cars: a bot picks one of its own before it bets', () => {
+test('cars: a bot picks one of its own; a bot host then starts the race (after a while, with people here)', () => {
   const t = setup(game, 2);
   t.room.players[1].bot = 'npc';
   const move = t.bot(1);
@@ -434,7 +469,11 @@ test('cars: a bot picks one of its own before it bets', () => {
   game.handle(t.room, t.player(1), move, t.ctx);
   const look = t.room.game.looks.p1;
   assert.ok(game.BODIES.includes(look.body) && game.EXTRAS.includes(look.extra));
-  assert.strictEqual(t.bot(1).type, 'bet', 'then its bet');
+  assert.strictEqual(t.bot(1), null, 'then nothing: it isn\'t the host');
+  t.room.hostId = 'p1';
+  assert.strictEqual(t.bot(1).type, '_wait', 'the people get a while to pick their cars');
+  t.room.game.gridAt = Date.now() - 20000;
+  assert.deepStrictEqual(t.bot(1), { type: 'startRace' });
   t.cleanup();
 });
 
@@ -479,7 +518,7 @@ test('Rainbow Road: the Space lounge\'s easter egg for Track Racing, always at n
   t2.cleanup();
 });
 
-test('Rainbow Road: off the edge, you\'re put back on the road at the nearest point, stopped a moment, and drink a sip', () => {
+test('Rainbow Road: off the edge, you\'re put back on the road at the nearest point, stopped a moment: it costs time, no drink', () => {
   const t = rainbowRace();
   const g = t.room.game;
   const { car, tr, i } = overTheEdge(t, 'p0');
@@ -491,13 +530,11 @@ test('Rainbow Road: off the edge, you\'re put back on the road at the nearest po
   assert.ok(Math.abs(Math.atan2(Math.sin(car.a - tr.dir[at.i]), Math.cos(car.a - tr.dir[at.i]))) < 0.3, 'facing the way round');
   assert.strictEqual(Math.hypot(car.vx, car.vy), 0);
   assert.ok(car.respawn > 0);
-  // One sip, through ctx.drink (the phone's buzzed), and the screens told who fell.
-  assert.strictEqual(t.player(0).drinks, 1);
-  assert.strictEqual(drinksOf(t, 'p0').length, 1);
-  assert.strictEqual(drinksOf(t, 'p0')[0].data.reason, 'fell off Rainbow Road');
-  assert.strictEqual(g.drank.p0, 1, 'in this race\'s drinks');
+  // No drink: the screens are just told who fell.
+  assert.strictEqual(t.player(0).drinks, 0);
+  assert.strictEqual(drinksOf(t, 'p0').length, 0);
   const snap = t.signals.at(-1).data;
-  assert.deepStrictEqual(snap.f, [['p0', 1]]);
+  assert.deepStrictEqual(snap.f, ['p0']);
   assert.ok(snap.c[g.cars.indexOf(car)][3] & 16, 'flagged while it\'s put back');
   // It stays put while it's being put back, even flat out, then it's off again.
   car.gas = 1;
@@ -510,11 +547,10 @@ test('Rainbow Road: off the edge, you\'re put back on the road at the nearest po
   assert.ok(Math.hypot(car.x - x, car.y - y) > 10, 'driving again');
   assert.ok(!(t.signals.at(-1).data.c[g.cars.indexOf(car)][3] & 16));
   assert.ok(!t.signals.at(-1).data.f, 'nobody fell');
-  assert.strictEqual(t.player(1).drinks, 0, 'nobody else drank');
   t.cleanup();
 });
 
-test('Rainbow Road: a fall costs a sip at most every so often (no running up a tab)', () => {
+test('Rainbow Road: every fall puts you back (and is counted), and never a drink', () => {
   const t = rainbowRace();
   const g = t.room.game;
   const car = g.cars.find((c) => c.id === 'p0');
@@ -524,17 +560,12 @@ test('Rainbow Road: a fall costs a sip at most every so often (no running up a t
     t.fireTimer();
     return t.signals.at(-1).data.f;
   };
-  assert.deepStrictEqual(fallAt(20), [['p0', 1]]);
-  // Straight off again: put back, but no sip.
-  assert.deepStrictEqual(fallAt(40), [['p0', 0]]);
-  assert.deepStrictEqual(fallAt(60), [['p0', 0]]);
-  assert.strictEqual(t.player(0).drinks, 1);
-  assert.strictEqual(drinksOf(t, 'p0').length, 1);
+  assert.deepStrictEqual(fallAt(20), ['p0']);
+  assert.deepStrictEqual(fallAt(40), ['p0']);
+  assert.deepStrictEqual(fallAt(60), ['p0']);
   assert.strictEqual(car.falls, 3);
-  // Once the cooldown's run out, the next fall is a sip again.
-  g.t = car.drankAt + game.RAINBOW.cooldown + 0.01;
-  assert.deepStrictEqual(fallAt(80), [['p0', 1]]);
-  assert.strictEqual(t.player(0).drinks, 2);
+  assert.deepStrictEqual(t.drinks(), [0, 0]);
+  assert.ok(!t.events.some((e) => e.event === 'drink'));
   t.cleanup();
 });
 

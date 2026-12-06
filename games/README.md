@@ -90,7 +90,7 @@ Shared helpers a game can `require`:
 | `lib/random.js` | `shuffle(list)`, `gauss()`, `pick(list)`, `clamp(n, lo, hi)`, `steady(...parts)` (the same number in [0, 1) for the same parts) |
 | `lib/options.js` | `optionValues(declared, options)` |
 | `lib/teams.js` | `TEAMS` (names, colours), `deal(ids, count)`, `teamOf(g, id)`, `move(g, id)`, `join(g, id)`, `view(g)` for games kept in `g.teams` |
-| `lib/betting.js` | Betting on a race and paying out (Ace Race, Horse Race, Track Racing) |
+| `lib/betting.js` | Betting sips on a race and paying out (Ace Race, Horse Race) |
 | `lib/give.js` | Handing out sips: `give(room, ctx, fromId, action, total, reason)` takes the phone's `{ targetId }` (all to one) or `{ alloc }` (a split); `clock(room, ctx, onTimeout)` and `auto(...)` so a quiet giver's sips go out at random (`ctx.giveMs`, none in pass and play). Pair it with `PB.giveSips` and a host-only `skipGive` action |
 | `lib/bots.js` | `pickHuman(room, exceptId, candidates)`: who a bot hands sips to |
 

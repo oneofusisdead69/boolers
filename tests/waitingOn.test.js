@@ -20,7 +20,7 @@ const OPTIONAL = {
   horseRace: ['ride'], // jockeys tap while the race runs itself
   shotPoker: ['paid'], // a tab is paid straight away, though only the next deal waits for it
   boatRace: ['cheer'], // bots cheer from the side
-  trackRacing: ['honk', 'car', 'bet'], // a toot mid-race; a car, or a bet other than the sip on yourself everyone starts with
+  trackRacing: ['honk', 'car'], // a toot mid-race; picking a car on the grid
   bigTom: ['bestQuestion'], // the end-of-game poll: playing again goes ahead without it
   jeopardy: ['buzz'], // the buzzers are open to anyone (on a clock)
   shootingGallery: ['shoot', 'reload'], // everyone shoots (and reloads) at once, on the clock

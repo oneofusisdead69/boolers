@@ -73,6 +73,17 @@ test('endless games count as done after a few rounds', () => {
   assert.strictEqual(isDone({ type: 'darts', phase: 'over' }), true);
 });
 
+test('the (Not) Bool games count as done when they are: the championship, the darts, the Final', () => {
+  // Track Racing plays its championship to the end; with no limit on races, two is a game.
+  assert.strictEqual(isDone({ type: 'trackRacing', phase: 'results', race: 2, races: 3 }), false);
+  assert.strictEqual(isDone({ type: 'trackRacing', phase: 'over', race: 3, races: 3 }), true);
+  assert.strictEqual(isDone({ type: 'trackRacing', phase: 'results', race: 2, races: 0 }), true);
+  assert.strictEqual(isDone({ type: 'darts', phase: 'roundEnd' }), false);
+  assert.strictEqual(isDone({ type: 'jeopardy', phase: 'finalAnswer' }), false);
+  assert.strictEqual(isDone({ type: 'jeopardy', phase: 'over' }), true);
+  assert.strictEqual(isDone({ type: 'shootingGallery', phase: 'over' }), true);
+});
+
 test('water lines change, some in the room style\'s voice', () => {
   const lines = new Set(Array.from({ length: 40 }, () => waterLine('pirate')));
   assert.ok(lines.size > 3);

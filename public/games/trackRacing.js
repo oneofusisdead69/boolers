@@ -3941,7 +3941,7 @@
     return cv;
   }
 
-  // Little pictures of the cars in the lists (bets, standings, results): <canvas data-carpic>.
+  // Little pictures of the cars in the lists (the grid, standings, results): <canvas data-carpic>.
   function carPic(id) { return `<canvas class="tr-carpic" data-carpic="${esc(id)}" width="${SPRITE.x * 2 * 2}" height="${SPRITE.y * 2 * 2}" aria-hidden="true"></canvas>`; }
   function paintPics(root = document) {
     root.querySelectorAll('canvas[data-carpic]').forEach((cv) => {
@@ -5355,7 +5355,6 @@
 
   // ---------- Standings ----------
 
-  const backers = (s, id) => Object.entries(s.game.bets).filter(([, b]) => b.pick === id).map(([pid]) => pid);
   const fmt = (t) => (t == null ? 'DNF' : `${t.toFixed(1)}s`);
 
   function placesNow(s) {
@@ -5371,10 +5370,20 @@
       <div class="tr-row ${r.id === s.me && !PB.isTV ? 'me' : ''}">
         <b class="tr-pos">${r.place}</b>${PB.avatar(r.id, 'sm')}${carPic(r.id)}<span class="tr-name">${esc(PB.state.players.find((p) => p.id === r.id)?.name || '?')}
           <small class="tr-lap">${r.done ? '🏁 Finished' : s.phase === 'race' ? `Lap ${r.lap}/${g.laps}` : g.wins[r.id] ? `🏆×${g.wins[r.id]}` : ''}</small></span>
-        <span class="tr-backers">${backers(s, r.id).map((id) => `${PB.avatar(id, 'sm')}<i>${g.bets[id].sips}</i>`).join('')}</span>
+        <span class="tr-pts">${PB.plural(g.points[r.id] || 0, 'pt')}</span>
       </div>`).join('');
   }
-  const board = (s) => `<div class="card tr-board"><h2>${s.phase === 'betting' ? '💰 The bets' : '🏁 Standings'}</h2><div id="tr-board">${boardRows(s)}</div></div>`;
+  const board = (s) => `<div class="card tr-board"><h2>${s.phase === 'grid' ? '🏁 The grid' : '🏁 Standings'}</h2><div id="tr-board">${boardRows(s)}</div></div>`;
+
+  // The championship so far: everyone's points, best first (and how many races there are).
+  const raceOf = (g) => (g.races ? `Race ${g.race} of ${g.races}` : `Race ${g.race}`);
+  function champTable(s, { title = '🏆 Championship' } = {}) {
+    const g = s.game;
+    const ids = g.table.filter((id) => s.players.some((p) => p.id === id));
+    return `<div class="card tr-champ"><h2>${title}</h2>${ids.map((id, i) => `
+      <div class="tr-row ${id === s.me && !PB.isTV ? 'me' : ''} ${id === g.winnerId ? 'champ' : ''}"><b class="tr-pos">${i + 1}</b>${PB.avatar(id, 'sm')}${carPic(id)}<span class="tr-name">${esc(PB.state.players.find((p) => p.id === id)?.name || '?')}
+        <small class="tr-lap">${g.wins[id] ? `🏆×${g.wins[id]}` : ''}</small></span><b class="tr-pts">${PB.plural(g.points[id] || 0, 'pt')}</b></div>`).join('')}</div>`;
+  }
 
   let boardKey = '';
   function updateBoard(s) {
@@ -5934,7 +5943,7 @@
       }
     },
     // Over the line: the fanfare for a win, a bright ding-ding for a place, and the sad trombone
-    // for last (who drinks).
+    // for last.
     finish(place, of) {
       this.stats.finish++;
       if (place === 1) return window.Prefs?.play('win');
@@ -6184,42 +6193,21 @@
     preview.frame = requestAnimationFrame(drawPreview);
   }
 
-  // Betting: whose car, and how many sips.
-  let draft = null;
-  let draftFor = null;
-  function bettingScreen(s) {
+  // How the points go, in a line.
+  const pointsLine = (g) => `Points: ${g.pointsFor.join(', ')} for the first ${g.pointsFor.length} home, +${g.fastestLap} for the fastest lap.`;
+
+  // On the grid: your car, how you'll steer, and the host's green light.
+  function gridScreen(s) {
     const g = s.game;
-    if (draftFor !== g.race) { draft = { car: g.myBet?.pick || null, sips: g.myBet?.sips || 1 }; draftFor = g.race; }
-    if (draft.car && !g.racers.includes(draft.car)) draft.car = null;
-    const changed = !g.myBet || g.myBet.pick !== draft.car || g.myBet.sips !== draft.sips;
-    const missing = s.players.filter((p) => p.connected && !g.bets[p.id]);
-    const anyBets = Object.keys(g.bets).length > 0;
-    const carName = (id) => (id === s.me ? 'your car' : `${esc(name(id))}'s car`);
     return `
-      <div class="turn">🏎️ Race ${g.race}<span>${esc(g.track.name)} · ${g.laps} laps · place your bets</span></div>
+      <div class="turn">🏎️ ${raceOf(g)}<span>${esc(g.track.name)} · ${g.laps} laps · on the grid</span></div>
       ${s.tv ? '' : stage(s, { mini: true })}
-      <div class="card tr-place-bet">
-        ${g.autoBet && g.myBet ? `<p class="center tr-autobet">✓ You: <b>${PB.plural(g.myBet.sips, 'sip')} on yourself</b> <span class="muted">· change it below if you like</span></p>` : ''}
-        <div class="tr-pick">${g.racers.map((id) => `
-          <button class="${draft.car === id ? 'selected' : ''}" data-tr="pick" data-car="${esc(id)}">
-            <span class="tr-pick-car">${PB.avatar(id)}${carPic(id)}</span><span>${esc(name(id))}${id === s.me ? ' (you)' : ''}</span>
-            <small>${g.wins[id] ? `🏆×${g.wins[id]} ` : ''}${backers(s, id).map((b) => PB.avatar(b, 'sm')).join('')}</small>
-          </button>`).join('')}</div>
-        <div class="ld-qty">
-          <button class="secondary" data-tr="sips" data-step="-1" ${draft.sips <= 1 ? 'disabled' : ''}>−</button>
-          <b>${draft.sips}</b>
-          <button class="secondary" data-tr="sips" data-step="1" ${draft.sips >= g.maxBet ? 'disabled' : ''}>+</button>
-        </div>
-        <button data-act="bet" data-car="${esc(draft.car || '')}" data-sips="${draft.sips}" ${draft.car && changed ? '' : 'disabled'}>
-          ${!draft.car ? 'Pick a car' : !changed ? `✓ ${PB.plural(g.myBet.sips, 'sip')} on ${carName(g.myBet.pick)}` : `Bet ${PB.plural(draft.sips, 'sip')} on ${carName(draft.car)}`}
-        </button>
-        <p class="center muted">Lose: drink your bet. Win: hand out ${g.multiplier === 2 ? 'double it' : 'your bet'}.${g.lastSips ? ` Last place drinks ${PB.plural(g.lastSips, 'sip')}.` : ''}</p>
-      </div>
-      ${g.racers.includes(s.me) ? `${garage(s)}<div class="card tr-ready">${tiltNote()}</div>` : ''}
-      ${missing.length ? `<p class="center muted">Still betting: ${missing.map((p) => esc(name(p.id))).join(', ')}</p>` : ''}
+      ${g.racers.includes(s.me) ? `${garage(s)}<div class="card tr-ready">${tiltNote()}</div>` : '<p class="center muted">You\'re watching this one: you\'ll get a car in the next race.</p>'}
+      <p class="center muted tr-points-note">${pointsLine(g)}</p>
       ${s.isHost
-        ? `<button data-act="startRace" ${anyBets ? '' : 'disabled'} ${missing.length ? `data-confirm="${missing.length} still betting. Start anyway?"` : ''}>${anyBets ? '🚦 Start the race' : 'Waiting for bets'}</button>`
+        ? '<button data-act="startRace">🚦 Start the race</button>'
         : `<p class="center muted">${esc(name(s.hostId))} starts the race when everyone's ready</p>`}
+      ${g.race > 1 ? champTable(s) : ''}
       ${s.tv ? '' : board(s)}`;
   }
 
@@ -6240,37 +6228,45 @@
       ${board(s)}`;
   }
 
+  // After a race: who won it, the points it gave, and the championship. After the last one, the
+  // champion.
   function finishScreen(s) {
     const g = s.game;
-    const winner = g.winner;
-    const won = backers(s, winner);
+    const over = s.phase === 'over';
+    const top = over ? g.winnerId : g.winner;
+    const mine = g.result.find((r) => r.id === s.me);
+    const you = top === s.me && !PB.isTV && !PB.passAndPlay;
+    const head = over
+      ? `<div class="big">${PB.avatar(top, 'lg')} ${you ? 'You\'re the champion!' : `${esc(name(top))} is the champion!`}</div>
+        <div class="sips">${PB.plural(g.points[top] || 0, 'point')} after ${PB.plural(g.race, 'race')}</div>`
+      : `<div class="big">${PB.avatar(top, 'lg')} ${you ? 'You win!' : `${esc(name(top))} wins!`}</div>
+        <div class="sips">${raceOf(g)} · ${mine && !PB.isTV ? `you scored ${PB.plural(mine.pts, 'point')}` : `+${PB.plural(g.result[0].pts, 'point')}`}</div>`;
     return `
-      <div class="drink win tr-winner" style="--pc:${esc(PB.look(winner).color)}"><div class="big">${PB.avatar(winner, 'lg')} ${winner === s.me && !PB.isTV ? 'You win!' : `${esc(name(winner))} wins!`}</div>
-        <div class="sips">${won.length ? `Backed by ${won.map((id) => esc(name(id))).join(', ')}` : 'Nobody backed the winner. Everyone drinks!'}</div></div>
-      ${s.phase === 'payout' ? PB.handOut(s, `tr${g.race}`) : PB.raceDrinks(s)}
-      ${PB.isTV ? '' : s.isHost
-        ? `<button data-act="nextRace" ${s.phase === 'payout' ? 'class="secondary" data-confirm="Some winners haven\'t handed out their sips. Start the next race anyway?"' : ''}>🏁 Next race</button>`
+      <div class="drink win tr-winner" style="--pc:${esc(PB.look(top).color)}">${head}</div>
+      ${PB.isTV ? '' : over ? '' : s.isHost
+        ? `<button data-act="nextRace">🏁 Next race${g.races ? ` (${g.race + 1} of ${g.races})` : ''}</button>`
         : `<p class="center muted">${esc(name(s.hostId))} starts the next race…</p>`}
-      ${PB.isTV ? '' : editing ? garage(s) : '<button class="secondary tr-small tr-edit-car" data-tr="garage">🔧 Edit car</button>'}
+      ${PB.isTV || over ? '' : editing ? garage(s) : '<button class="secondary tr-small tr-edit-car" data-tr="garage">🔧 Edit car</button>'}
       <div class="card tr-results"><h2>🏁 Race ${g.race}</h2>${g.result.map((r, i) => `
         <div class="tr-row ${r.id === s.me && !PB.isTV ? 'me' : ''}"><b class="tr-pos">${i + 1}</b>${PB.avatar(r.id, 'sm')}${carPic(r.id)}<span class="tr-name">${esc(PB.state.players.find((p) => p.id === r.id)?.name || '?')}
-          <small class="tr-lap">${fmt(r.time)}${g.last === r.id ? ` · last: 🍺 ${g.lastSips}` : ''}</small></span></div>`).join('')}</div>
+          <small class="tr-lap">${fmt(r.time)}${r.fastest ? ` · ⏱️ fastest lap ${r.best.toFixed(1)}s` : ''}</small></span><b class="tr-pts">+${r.pts}</b></div>`).join('')}</div>
+      ${champTable(s, { title: over ? '🏆 Final standings' : '🏆 Championship' })}
       ${s.tv && !PB.isTV ? '' : stage(s)}
       ${PB.isTV ? '' : PB.feed(4)}`;
   }
 
-  // TV: the track and the standings or bets down the left.
+  // TV: the track and the standings down the left.
   function tvScreen(s) {
-    if (s.phase === 'payout' || s.phase === 'results') return finishScreen(s);
+    if (s.phase === 'results' || s.phase === 'over') return finishScreen(s);
     return `
       ${stage(s)}
       ${board(s)}
-      ${s.phase === 'betting' ? `<p class="center muted tr-note">🏎️ ${esc(s.game.track.name)} · ${s.game.laps} laps · bet on your phones, then ${esc(name(s.hostId))} starts the race</p>` : ''}`;
+      ${s.phase === 'grid' ? `<p class="center muted tr-note">🏎️ ${raceOf(s.game)} · ${esc(s.game.track.name)} · ${s.game.laps} laps · pick your cars on your phones, then ${esc(name(s.hostId))} starts the race</p>` : ''}`;
   }
 
   function screenFor(s) {
     if (PB.isTV) return tvScreen(s);
-    if (s.phase === 'betting') return bettingScreen(s);
+    if (s.phase === 'grid') return gridScreen(s);
     if (s.phase === 'countdown' || s.phase === 'race') return s.game.racers.includes(s.me) ? driveScreen(s) : watchScreen(s);
     return finishScreen(s);
   }
@@ -6283,9 +6279,8 @@
     return JSON.stringify([
       live ? 'live' : s.phase, PB.isTV && live ? s.phase : '', g.race, g.racers, g.carIds, s.tv, PB.landscape(), s.look || s.style,
       live ? useTilt() : '', live ? modeBar() : '',
-      live ? null : [g.bets, g.payout, g.drank, g.result, s.players.map((p) => [p.id, p.name, p.connected, p.avatar, p.color]), s.feed.length && s.feed[s.feed.length - 1].id, PB.handOut.alloc],
+      live ? null : [g.points, g.result, g.winnerId, s.players.map((p) => [p.id, p.name, p.connected, p.avatar, p.color]), s.feed.length && s.feed[s.feed.length - 1].id],
       PB.isTV && s.phase === 'countdown' ? g.count : '',
-      s.phase === 'betting' ? draft : '',
       live ? '' : [g.looks, carDraft, garageOpen, editing],
     ]);
   }
@@ -6295,8 +6290,6 @@
       snaps = [];
       snapRace = 0;
       playout.reset();
-      draft = null;
-      draftFor = null;
       lastKey = '';
       lastMine = { place: 0, lap: 0, done: false };
       carDraft = null;
@@ -6315,9 +6308,17 @@
     },
     stage: '.tr-stage',
     tvTable: false,
-    tvStage: '.tr-stage, .tr-board, .tr-note, .tr-winner, .tr-results, .ar-bets, .ar-give, .center.muted',
-    tvLeft: '.tr-board, .tr-results, .ar-bets, .ar-give, .center.muted',
+    tvStage: '.tr-stage, .tr-board, .tr-note, .tr-winner, .tr-results, .tr-champ, .center.muted',
+    tvLeft: '.tr-board, .tr-results, .tr-champ, .center.muted',
     tvBanner: '.tr-winner',
+    // The TV's sidebar: the championship (in place of the drinks leaderboard: games/README.md).
+    tvBoard(s) {
+      const g = s.game;
+      return {
+        title: g.races ? `🏆 Championship · ${raceOf(g)}` : '🏆 Championship',
+        rows: g.table.filter((id) => s.players.some((p) => p.id === id)).map((id) => ({ id, value: g.points[id] || 0, note: g.wins[id] ? `🏆×${g.wins[id]}` : 'pts' })),
+      };
+    },
     sounds(prev, s) {
       const g = s.game;
       const p = prev.game;
@@ -6346,7 +6347,7 @@
     },
     afterRender(s) {
       if (s.game.race !== snapRace) { snaps = []; snapRace = s.game.race; playout.reset(); }
-      if (s.phase === 'betting') lastMine = { place: 0, lap: 0, done: false };
+      if (s.phase === 'grid') lastMine = { place: 0, lap: 0, done: false };
       if (s.phase === 'race') editing = false;
       sendSaved(s);
       attachViews();
@@ -6366,10 +6367,8 @@
             b.textContent = on ? '🔈' : '🔇';
             return;
           }
-          if (what === 'pick') draft.car = b.dataset.car;
-          else if (what === 'look') pickPart(s, b.dataset.k, b.dataset.v);
+          if (what === 'look') pickPart(s, b.dataset.k, b.dataset.v);
           else if (what === 'garage') { editing = true; garageOpen = true; }
-          else if (what === 'sips') draft.sips = Math.min(s.game.maxBet, Math.max(1, draft.sips + Number(b.dataset.step)));
           else if (what === 'tilt-enable') return askTilt();
           else if (what === 'buttons') setMode('buttons');
           else if (what === 'tilt') {
@@ -6404,13 +6403,13 @@
         // Into another car if one's touching (they bump at twice the cars' radius), else the wall.
         if (driving() && mine) sound.hit(d.c.some((c) => c !== mine && Math.hypot(c[0] - mine[0], c[1] - mine[1]) < 26));
       }
-      // Off Rainbow Road: a drink (if it's been a while since the last), and back on.
-      for (const [id, drank] of d.f || []) {
+      // Off Rainbow Road: it's cost you a moment, and you're back on.
+      for (const id of d.f || []) {
         if (id !== s.me || !driving()) continue;
         PB.buzz('hit');
         fp.cam.shake = 1.2;
         sound.hit(false);
-        banner(drank ? '🍺 Drink!' : '🌈 Back on!');
+        banner('🌈 Back on!');
       }
       if (mine) {
         const done = !!(mine[3] & 4);

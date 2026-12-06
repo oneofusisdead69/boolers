@@ -1371,25 +1371,21 @@ html[data-room="speakeasyNoir"] .tv-feed { filter: grayscale(1); }
 #tv-center .tr-stage { border-radius: 20px; }
 #tv-center .tr-count b { font-size: 14rem; }
 
-/* Standings and bets. */
-.tr-board, .tr-results { gap: 8px; }
+/* Standings and the championship. */
+.tr-board, .tr-results, .tr-champ { gap: 8px; }
 .tr-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 10px; font-size: 0.95rem; }
 .tr-row.me { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .tr-pos { width: 1.4em; text-align: center; font-size: 1.2rem; color: var(--accent); }
 .tr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
 .tr-lap { display: block; color: var(--muted); font-size: 0.78em; font-variant-numeric: tabular-nums; }
-.tr-backers { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: 45%; }
-.tr-backers i { font-style: normal; font-size: 0.75rem; font-weight: 800; margin-right: 4px; }
+.tr-pts { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+.tr-row.champ { background: color-mix(in srgb, #ffd23f 24%, transparent); }
+.tr-points-note { font-size: 0.85rem; }
 #tv-left .tr-row { font-size: 1.1rem; }
 .tr-winner .big { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
 .tr-winner { border: 3px solid var(--pc, var(--accent)); }
 
-/* Betting. */
-.tr-place-bet { gap: 12px; }
-.tr-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.tr-pick button { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--card-2); color: var(--text); border: 2px solid transparent; padding: 10px 6px; font-size: 0.95rem; }
-.tr-pick button.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card-2)); }
-.tr-pick small { min-height: 1.2em; display: flex; gap: 2px; align-items: center; color: var(--muted); }
+/* On the grid. */
 .tr-ready { gap: 10px; text-align: center; }
 .tr-ready p { margin: 0; }
 .tr-enable { width: auto; align-self: center; padding: 12px 18px; }
@@ -1497,8 +1493,6 @@ html[data-room="speakeasyNoir"] .tv-feed { filter: grayscale(1); }
 /* Your car: a little picture of each car in the lists, and the garage (pick a body, a paint, a
    stripe and an extra, the car turning above). */
 .tr-carpic { width: 36px; height: 24px; flex: none; }
-.tr-pick-car { display: flex; align-items: center; gap: 4px; }
-.tr-pick-car .tr-carpic { width: 48px; height: 32px; }
 .tr-garage { gap: 0; }
 .tr-garage summary { cursor: pointer; font-weight: 800; font-size: 1.1rem; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .tr-garage summary small { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
