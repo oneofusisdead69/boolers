@@ -250,7 +250,7 @@
       circ(c, 0, -s * 0.48, s * 0.24, k);
       poly(c, [-s * 0.45, s * 0.42, -s * 0.38, -s * 0.12, -s * 0.15, -s * 0.22, s * 0.15, -s * 0.22, s * 0.38, -s * 0.12, s * 0.45, s * 0.42], k);
       // a hat for the room
-      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'santa', thanksgiving: 'buckle', birthday: 'party', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
+      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'santa', thanksgiving: 'buckle', birthday: 'party', hotpot: 'waiter', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
       if (hat === 'cowboy') { ell(c, 0, -s * 0.68, s * 0.42, s * 0.08, k); rr(c, -s * 0.2, -s * 0.9, s * 0.4, s * 0.24, 6, k); }
       if (hat === 'tricorn') poly(c, [-s * 0.4, -s * 0.62, 0, -s * 0.95, s * 0.4, -s * 0.62], k);
       if (hat === 'crown') poly(c, [-s * 0.22, -s * 0.66, -s * 0.24, -s * 0.92, -s * 0.1, -s * 0.78, 0, -s * 0.95, s * 0.1, -s * 0.78, s * 0.24, -s * 0.92, s * 0.22, -s * 0.66], '#d4af37');
@@ -263,6 +263,8 @@
       // A tall-crowned hat with a band and a buckle (the harvest fair's).
       if (hat === 'buckle') { ell(c, 0, -s * 0.68, s * 0.42, s * 0.07, k); poly(c, [-s * 0.22, -s * 0.68, -s * 0.17, -s * 1.02, s * 0.17, -s * 1.02, s * 0.22, -s * 0.68], k); rr(c, -s * 0.2, -s * 0.8, s * 0.4, s * 0.08, 1, '#3a2a1a'); rr(c, -s * 0.06, -s * 0.82, s * 0.12, s * 0.12, 1, '#d8b040'); rr(c, -s * 0.03, -s * 0.79, s * 0.06, s * 0.06, 1, k); }
       if (hat === 'fedora') { ell(c, 0, -s * 0.68, s * 0.36, s * 0.07, k); rr(c, -s * 0.2, -s * 0.86, s * 0.4, s * 0.2, 6, k); }
+      // The hot pot waiter: a red bow tie, a white cloth over one arm, the order pad up.
+      if (hat === 'waiter') { poly(c, [-s * 0.13, -s * 0.24, 0, -s * 0.18, -s * 0.13, -s * 0.12], '#d8261a'); poly(c, [s * 0.13, -s * 0.24, 0, -s * 0.18, s * 0.13, -s * 0.12], '#d8261a'); poly(c, [s * 0.32, -s * 0.14, s * 0.5, -s * 0.14, s * 0.52, s * 0.22, s * 0.36, s * 0.2], '#f8f4ec'); rr(c, -s * 0.6, -s * 0.2, s * 0.2, s * 0.26, 2, '#f8f4ec'); }
       rr(c, -s * 0.7, s * 0.28, s * 1.4, s * 0.3, 4, '#d8302f');
       c.fillStyle = '#fff';
       c.font = `900 ${Math.round(s * 0.2)}px system-ui, sans-serif`;
@@ -604,6 +606,44 @@
       ell(c, 0, s * 0.75, s * 0.62, s * 0.14, '#3ee0c6');
       circ(c, 0, -s * 0.9, s * 0.18, '#fff6c8'); circ(c, -s * 0.05, -s * 0.95, s * 0.06, '#fff');
     },
+    // Hot Pot: a dumpling, pleated along the top, a shine on it.
+    dumpling(c, s) {
+      c.beginPath(); c.moveTo(-s * 0.95, s * 0.35); c.quadraticCurveTo(-s * 0.9, -s * 0.75, 0, -s * 0.78); c.quadraticCurveTo(s * 0.9, -s * 0.75, s * 0.95, s * 0.35); c.quadraticCurveTo(0, s * 0.62, -s * 0.95, s * 0.35);
+      c.fillStyle = '#f6ead0'; c.fill(); outline(c, s * 0.06, '#c8b088');
+      ell(c, 0, s * 0.3, s * 0.82, s * 0.22, 'rgba(200,160,100,0.25)');
+      c.beginPath(); for (let k = 0; k < 6; k++) { const x = -s * 0.6 + k * s * 0.24; c.moveTo(x, -s * 0.66); c.quadraticCurveTo(x + s * 0.1, -s * 0.3, x + s * 0.02, -s * 0.05); } outline(c, s * 0.05, '#d4b890');
+      ell(c, -s * 0.45, -s * 0.2, s * 0.14, s * 0.24, 'rgba(255,255,255,0.55)', -0.5);
+    },
+    // A fish ball: white, round, a shine.
+    fishball(c, s) {
+      circ(c, 0, 0, s * 0.85, '#efe8dc');
+      circ(c, s * 0.12, s * 0.12, s * 0.7, '#f8f4ec');
+      circ(c, -s * 0.3, -s * 0.32, s * 0.18, 'rgba(255,255,255,0.95)');
+      c.beginPath(); c.arc(0, 0, s * 0.85, 0, Math.PI * 2); outline(c, s * 0.06, '#c8bca8');
+    },
+    // Bok choy: white stems, dark green leaves fanned up.
+    bokchoy(c, s) {
+      for (const [a, k] of [[-0.45, '#3a8a2a'], [0.45, '#3a8a2a'], [-0.18, '#4a9a34'], [0.18, '#4a9a34'], [0, '#5aaa3e']]) { c.save(); c.rotate(a); ell(c, 0, -s * 0.38, s * 0.3, s * 0.6, k); c.beginPath(); c.moveTo(0, -s * 0.9); c.lineTo(0, s * 0.1); c.lineWidth = s * 0.05; c.strokeStyle = 'rgba(230,245,210,0.6)'; c.stroke(); c.restore(); }
+      for (const x of [-0.2, 0, 0.2]) rr(c, s * x - s * 0.12, -s * 0.05, s * 0.24, s * 0.95, s * 0.1, '#eef4dc');
+      rr(c, -s * 0.36, s * 0.72, s * 0.72, s * 0.18, s * 0.08, '#d8e4c0');
+    },
+    // A red chili pepper, its green stem curled.
+    chili(c, s) {
+      c.beginPath(); c.moveTo(-s * 0.55, -s * 0.55); c.quadraticCurveTo(-s * 0.2, -s * 0.85, s * 0.2, -s * 0.5); c.quadraticCurveTo(s * 0.75, 0, s * 0.85, s * 0.85); c.quadraticCurveTo(s * 0.3, s * 0.2, -s * 0.45, -s * 0.15); c.closePath();
+      c.fillStyle = '#d8241a'; c.fill(); outline(c, s * 0.05, '#8a1008');
+      c.beginPath(); c.moveTo(-s * 0.3, -s * 0.55); c.quadraticCurveTo(s * 0.2, -s * 0.5, s * 0.5, -s * 0.05); c.lineWidth = s * 0.09; c.strokeStyle = 'rgba(255,190,170,0.55)'; c.lineCap = 'round'; c.stroke();
+      c.beginPath(); c.moveTo(-s * 0.55, -s * 0.5); c.quadraticCurveTo(-s * 0.8, -s * 0.7, -s * 0.7, -s * 0.95); c.lineWidth = s * 0.13; c.strokeStyle = '#3a8a2a'; c.stroke();
+      ell(c, -s * 0.5, -s * 0.45, s * 0.2, s * 0.12, '#4a9a34', -0.6);
+    },
+    // A red lantern, gold caps, a gold tassel.
+    redLantern(c, s) {
+      rr(c, -s * 0.35, -s * 0.98, s * 0.7, s * 0.2, s * 0.05, '#e8b040');
+      ell(c, 0, 0, s * 0.85, s * 0.82, '#d8261a');
+      c.beginPath(); for (const k of [-0.5, 0, 0.5]) { c.moveTo(s * k * 0.6, -s * 0.8); c.quadraticCurveTo(s * k * 1.5, 0, s * k * 0.6, s * 0.8); } outline(c, s * 0.06, '#8e0f0a');
+      ell(c, -s * 0.35, -s * 0.2, s * 0.16, s * 0.4, 'rgba(255,190,130,0.45)');
+      rr(c, -s * 0.35, s * 0.78, s * 0.7, s * 0.2, s * 0.05, '#e8b040');
+      for (const x of [-0.12, 0, 0.12]) rr(c, s * x - s * 0.03, s * 0.98, s * 0.06, s * 0.45, 1, '#f0c050');
+    },
     duck(c, s, set, t) { mallard(c, s, Math.sin(t * 13) * 0.9 - 0.2); },
     duckSwim(c, s) { mallard(c, s, 0.15); c.fillStyle = 'rgba(180,210,230,0.5)'; c.fillRect(-s, s * 0.32, s * 2, s * 0.2); },
     goldDuck(c, s, set, t) { mallard(c, s, Math.sin(t * 15) * 0.9 - 0.2, true); },
@@ -624,9 +664,9 @@
   // Kinds with writing on (never drawn mirrored).
   const NOFLIP = new Set(['bystander', 'cat', 'swan', 'sign', 'chip', 'ketchup']);
   // Kinds that spin as they go.
-  const SPIN = { bullseye: 1.4, asteroid: 0.8, record: 3, hubcap: 2.5, chip: 2, disco: 1, clay: 0, buoy: 0.6, shield: 0.8, bauble: 0.4, pumpkin: 0.3, pinata: 0.5 };
+  const SPIN = { bullseye: 1.4, asteroid: 0.8, record: 3, hubcap: 2.5, chip: 2, disco: 1, clay: 0, buoy: 0.6, shield: 0.8, bauble: 0.4, pumpkin: 0.3, pinata: 0.5, redLantern: 0.5 };
   // Hit colours (the bits that fly off).
-  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'], balloon: ['#ff5fae', '#ff8ac0', '#fff'], gift: ['#3ee0c6', '#ffd23f', '#fff'], pinata: ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'], partyHat: ['#9b6bff', '#ffd23f', '#ff5fae'] };
+  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'], balloon: ['#ff5fae', '#ff8ac0', '#fff'], gift: ['#3ee0c6', '#ffd23f', '#fff'], pinata: ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'], partyHat: ['#9b6bff', '#ffd23f', '#ff5fae'], dumpling: ['#f6ead0', '#d4b890', '#fff'], fishball: ['#f8f4ec', '#e0d8c8'], bokchoy: ['#3a8a2a', '#5aaa3e', '#eef4dc'], chili: ['#d8241a', '#ff6a4a', '#3a8a2a'], redLantern: ['#d8261a', '#e8b040', '#ff8a5a'] };
 
   const sprites = new Map();
   let spriteSet = '';
@@ -846,6 +886,33 @@
       for (const [x, y, k] of [[200, 240, '#ff5fae'], [150, 300, '#3ee0c6'], [250, 320, '#ffd23f'], [1400, 240, '#9b6bff'], [1450, 300, '#ff8a3d'], [1350, 320, '#4aa8ff']]) { ell(c, x, y, 34, 40, k); ell(c, x - 11, y - 14, 7, 12, 'rgba(255,255,255,0.45)'); }
       c.fillStyle = '#3a2238'; c.fillRect(0, 700, W, H - 700);
     },
+    // The hot pot night market: the sky over the city, the buildings with their lit windows, neon
+    // signs (a bowl of noodles, a chili, a dumpling), strings of lanterns across the street, and the
+    // stalls' striped awnings down at the bottom, steam rising off their pots.
+    hotpot(c, P, r) {
+      sky(c, ['#06051a', '#1c1236', '#46183e']);
+      for (let x = 0; x < W;) {
+        const w = 70 + r() * 110; const top = 120 + r() * 260;
+        rr(c, x, top, w, H - top, 0, ['#140c26', '#1a1030', '#100a20'][Math.floor(r() * 3)]);
+        for (let y = top + 16; y < 640; y += 34) for (let wx = x + 10; wx < x + w - 16; wx += 22) if (r() < 0.45) { c.globalAlpha = 0.35 + r() * 0.5; rr(c, wx, y, 11, 16, 1, ['#ffcf7a', '#ffb060', '#ffe6b0'][Math.floor(r() * 3)]); c.globalAlpha = 1; }
+        x += w + 4;
+      }
+      const tube = (d, col, w = 6) => { c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.shadowColor = col; c.shadowBlur = 24; c.strokeStyle = col; c.lineWidth = w; c.stroke(new Path2D(d)); c.shadowBlur = 0; c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = w / 3; c.stroke(new Path2D(d)); c.restore(); };
+      rr(c, 220, 250, 230, 150, 8, '#160a18'); tube('M220 250 h230 v150 h-230Z', '#3ef0ff', 4);
+      tube('M262 330 H408 Q402 380 335 382 Q268 380 262 330Z', '#ff3b5a'); tube('M300 316 q-12 -18 0 -36 M335 316 q-12 -18 0 -36 M370 316 q-12 -18 0 -36', '#3ef0ff', 4); tube('M380 326 L440 270 M392 330 L452 276', '#ffd23f', 4);
+      rr(c, 1150, 220, 220, 120, 8, '#160a18'); tube('M1150 220 h220 v120 h-220Z', '#ff6ad0', 4);
+      tube('M1180 260 Q1230 254 1262 290 Q1280 316 1272 326 Q1252 304 1220 294 Q1188 284 1180 260Z', '#ff4a2a'); tube('M1180 260 Q1168 246 1176 234', '#5aff9a', 4);
+      tube('M1290 318 Q1294 272 1325 272 Q1356 272 1360 318Z M1300 302 l8 -8 l8 8 l8 -8 l8 8 l8 -8 l8 8', '#ffd23f', 4);
+      for (const [y0, sag] of [[170, 60]]) {
+        c.strokeStyle = '#140810'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, y0); c.quadraticCurveTo(W / 2, y0 + sag * 2, W, y0); c.stroke();
+        for (let x = 80; x < W; x += 160) { const t = x / W; const y = y0 + 4 * sag * t * (1 - t) + 18; circ(c, x, y, 30, 'rgba(255,110,60,0.22)'); ell(c, x, y, 15, 18, '#e02a1a'); rr(c, x - 7, y - 21, 14, 5, 1, '#e8b040'); rr(c, x - 7, y + 16, 14, 5, 1, '#e8b040'); }
+      }
+      for (let x = 0; x < W; x += 320) {
+        for (let k = 0; k < 6; k++) { c.fillStyle = k % 2 ? '#fff1dc' : '#d8261a'; c.fillRect(x + 20 + k * 46, 560, 46, 40); }
+        c.fillStyle = '#d8261a'; for (let k = 0; k < 6; k++) { c.beginPath(); c.arc(x + 43 + k * 46, 600, 23, 0, Math.PI); c.fill(); }
+        rr(c, x + 30, 620, 260, 120, 0, '#4a140c'); circ(c, x + 160, 650, 56, 'rgba(255,190,110,0.14)');
+      }
+    },
     stpatricks(c, P, r) {
       sky(c, ['#8ab4d8', '#d8e8f0']); cloud(c, 400, 160, 50, 'rgba(240,244,250,0.95)'); cloud(c, 1100, 120, 40, 'rgba(240,244,250,0.95)');
       hills(c, 420, 50, 0.003, '#5a8a4a'); hills(c, 520, 40, 0.005, '#4a7a3a', 1); hills(c, 620, 30, 0.007, '#3a6a2e', 3);
@@ -883,6 +950,7 @@
     halloween: { top: 'cobweb', rail: 'fence', side: 'deadtree', counter: 'coffin', decor: ['🕯️', '💀', '🕸️', '🕯️'], c: { top: '#1a1020', rail: ['#120a14', '#2a1a30'], side: '#120a14', counter: '#2a1a1a' } },
     thanksgiving: { top: 'harvest', rail: 'hay', side: 'cornstalk', counter: 'crates', decor: ['🌽', '🍁', '🥧', '🍁'], c: { top: '#b8925a', rail: ['#c8a050', '#e8c878'], side: '#2a160c', counter: '#8a5a2e' } },
     birthday: { top: 'party', rail: 'brass', side: 'balloons', counter: 'gifts', decor: ['🎈', '🎁', '🎂', '🎈'], c: { top: '#ff5fae', rail: ['#c8327e', '#ff9ad0'], side: '#2a1648', counter: '#e0408a' } },
+    hotpot: { top: 'lanterns', rail: 'bamboo', side: 'pillar', counter: 'lacquer', decor: ['🏮', '🥟', '🌶️', '🏮'], c: { top: '#d8261a', rail: ['#a88a3a', '#d8c080'], side: '#8a1a10', counter: '#3a0e08' } },
     stpatricks: { top: 'beam', rail: 'shelf', side: 'post', counter: 'wood', decor: ['🍀', '🥃', '🪕', '🍀'], c: { top: '#4a2e17', rail: ['#4a2e17', '#6a4428'], side: '#4a2e17', counter: '#5a3a1e' } },
   };
   const boothOf = (set) => BOOTHS[set] || BOOTHS.classic;
@@ -985,6 +1053,13 @@
         const cols = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d', '#4aa8ff'];
         for (let x = 25, i = 0; x < W; x += 50, i++) { const y = 30 + Math.abs(Math.sin((x / 200) * Math.PI)) * 30; circ(c, x, y + 8, 14, 'rgba(255,240,200,0.25)'); ell(c, x, y + 8, 6, 9, cols[i % cols.length]); }
         for (let x = 100; x < W; x += 200) { c.beginPath(); c.moveTo(x, 30); for (let k = 0; k < 6; k++) c.quadraticCurveTo(x + (k % 2 ? -12 : 12), 42 + k * 16, x, 50 + k * 16); c.lineWidth = 4; c.strokeStyle = cols[(x / 200) % cols.length | 0]; c.stroke(); }
+        break;
+      }
+      case 'lanterns': {
+        // A black-lacquer valance edged in gold, a fretwork band along it, red lanterns hung under.
+        rr(c, 0, 0, W, 58, 0, '#140403'); rr(c, 0, 52, W, 5, 0, '#e8b040'); rr(c, 0, 4, W, 3, 0, '#e8b040');
+        c.strokeStyle = '#c8962e'; c.lineWidth = 2.5; c.beginPath(); for (let x = 0; x < W; x += 40) { c.moveTo(x, 44); c.lineTo(x, 16); c.lineTo(x + 30, 16); c.lineTo(x + 30, 36); c.lineTo(x + 12, 36); c.lineTo(x + 12, 26); } c.stroke();
+        for (let x = 100; x < W; x += 200) { c.strokeStyle = '#140403'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 57); c.lineTo(x, 80); c.stroke(); circ(c, x, 106, 46, 'rgba(255,110,50,0.22)'); ell(c, x, 106, 26, 28, col); for (const k of [-12, 0, 12]) { c.beginPath(); c.moveTo(x + k * 0.5, 80); c.quadraticCurveTo(x + k * 1.6, 106, x + k * 0.5, 132); c.lineWidth = 1.8; c.strokeStyle = '#8e0f0a'; c.stroke(); } ell(c, x - 9, 98, 6, 12, 'rgba(255,190,130,0.45)'); rr(c, x - 11, 76, 22, 7, 2, '#e8b040'); rr(c, x - 11, 130, 22, 7, 2, '#e8b040'); for (const k of [-4, 0, 4]) rr(c, x + k - 1, 137, 2, 18, 1, '#f0c050'); }
         break;
       }
       case 'pennants':
@@ -1105,6 +1180,14 @@
         // Polka dots on the counter's cloth, presents stacked on it.
         for (let x = 20; x < W; x += 60) for (const y of [top + 24, top + 64]) circ(c, x + (y > top + 40 ? 30 : 0), y, 7, y > top + 40 ? 'rgba(255,210,63,0.8)' : 'rgba(255,255,255,0.7)');
         for (const [x, w, h, k, rib] of [[160, 70, 50, '#4aa8ff', '#ffd23f'], [230, 46, 34, '#ffd23f', '#ff5fae'], [700, 60, 44, '#9b6bff', '#3ee0c6'], [1180, 80, 56, '#3ee0c6', '#ff5fae'], [1260, 50, 36, '#ff8a3d', '#fff']]) { rr(c, x - w / 2, top - h, w, h, 3, k); rr(c, x - 5, top - h, 10, h, 0, rib); ell(c, x - 10, top - h - 4, 10, 6, rib, -0.4); ell(c, x + 10, top - h - 4, 10, 6, rib, 0.4); }
+        break;
+      case 'lacquer':
+        // Black lacquer edged in gold, gold panels along the front; on top, little pots steaming and
+        // bowls of sauce.
+        c.fillStyle = '#e8b040'; c.fillRect(0, top, W, 5);
+        c.strokeStyle = 'rgba(232,176,64,0.55)'; c.lineWidth = 2; for (let x = 30; x < W; x += 260) c.strokeRect(x, top + 22, 200, H - top - 34);
+        for (const x of [180, 760, 1340]) { rr(c, x - 40, top - 26, 80, 26, 8, '#c8ccd2'); ell(c, x, top - 26, 40, 8, '#c41c0c'); ell(c, x + 10, top - 27, 22, 4, '#ff7a20'); for (const [dx, rad] of [[-12, 12], [6, 16], [20, 11]]) circ(c, x + dx, top - 46 - rad, rad, 'rgba(255,250,240,0.25)'); }
+        for (const [x, k] of [[420, '#d8a868'], [480, '#c4220e'], [1040, '#4a9a3a'], [1100, '#f2ead2']]) { ell(c, x, top - 8, 22, 9, '#f4efe6'); ell(c, x, top - 12, 18, 4, k); }
         break;
       case 'coffin':
         for (let x = 120; x < W; x += 300) { rr(c, x, top - 30, 12, 34, 3, '#e8e0d0'); circ(c, x + 6, top - 36, 6, '#ffb040'); circ(c, x + 6, top - 36, 22, 'rgba(255,170,60,0.25)'); }
@@ -1328,10 +1411,11 @@
     pumpkinBlaster: { mag: 3, name: 'Pumpkin Blaster', finish: '#ff7a1a', accent: '#2a1a35', snd: { n: 500, len: 0.18, tone: 90, to: 45, ng: 0.5, tg: 0.22, type: 'triangle' } },
     cranberryBuss: { mag: 2, name: 'Cranberry Blunderbuss', finish: '#9a1428', accent: '#c9a24a', snd: { n: 650, len: 0.16, tone: 170, to: 75, ng: 0.55, tg: 0.2, type: 'triangle', gobble: true } },
     confettiCannon: { mag: 4, name: 'Confetti Cannon', finish: '#ff5fae', accent: '#ffd23f', snd: { n: 1800, len: 0.12, tone: 260, to: 110, ng: 0.42, tg: 0.16, type: 'sine', confetti: true } },
+    chopstickBow: { mag: 3, name: 'Chopstick Crossbow', finish: '#9a1a12', accent: '#e8b040', snd: { n: 2600, len: 0.07, tone: 520, to: 170, ng: 0.22, tg: 0.14, type: 'sawtooth', clack: true } },
     stalkingRifle: { mag: 4, name: 'Stalking Rifle', finish: '#5a3e26', accent: '#3a3f47', snd: { n: 1000, len: 0.13, tone: 130, to: 65, ng: 0.6, tg: 0.2 } },
     sideBySide: { mag: 2, name: 'Side-by-Side Shotgun', finish: '#5a3e26', accent: '#9aa0a6', snd: { n: 650, len: 0.2, tone: 100, to: 50, ng: 0.65, tg: 0.22 } },
   };
-  const HOUSE = { classic: 'corkRifle', dive: 'tapPistol', tavern: 'musket', club: 'neonLaser', castle: 'crossbow', jazz: 'trumpetBuss', diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock', beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun', chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', birthday: 'confettiCannon', stpatricks: 'stalkingRifle' };
+  const HOUSE = { classic: 'corkRifle', dive: 'tapPistol', tavern: 'musket', club: 'neonLaser', castle: 'crossbow', jazz: 'trumpetBuss', diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock', beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun', chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', birthday: 'confettiCannon', hotpot: 'chopstickBow', stpatricks: 'stalkingRifle' };
   const FINISHES = ['#3a3f47', '#23324a', '#c9a24a', '#c8ccd2', '#e3b23c', '#8a5a2e', '#c8302f', '#5ad8a6', '#ff6ab4', '#f4f4f4', '#1e1e22', '#7a4ad8', '#2a8af0', '#ff8a1f'];
   // Classic reticles. Each is drawn about its aim point (0, 0) (the chevron's is its tip), as
   // layers of SVG paths: [path, line weight (× the thin or bold line), filled?]. The same drawing
@@ -1608,6 +1692,19 @@
       <path d="M96 58 C120 70 132 10 160 18 S196 64 214 50" fill="none" stroke="#3ee0c6" stroke-width="3" stroke-linecap="round"/>
       ${K.guard(102, 56, 9, 'a')}${K.screw(86, 30)}
       ${K.group(Array.from({ length: n }, (_, i) => `<g transform="translate(${120 + i * 16} 60)"><rect width="10" height="16" rx="2" fill="${['#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'][i % 4]}" stroke="${INK}" stroke-width="0.9"/><rect width="10" height="4" rx="2" fill="#fff"/></g>`).join(''))}` }),
+    // The Chopstick Crossbow (Hot Pot's): a red-lacquer stock banded in gold like bamboo's nodes, a
+    // bow of bent bamboo lashed across the front, the string drawn back to the nut, a pair of
+    // chopsticks loaded in the groove, and the spare pairs racked along the stock (its rounds).
+    chopstickBow: (K, f, a, n) => ({ m: [232, 29], t: [118, 20], body: `
+      ${K.tex('M6 36 Q6 28 14 28 L198 29 Q204 29 204 34 L204 40 Q204 44 198 44 L132 44 Q116 46 104 49 L70 51 Q46 53 30 61 Q14 67 8 61 Q3 55 6 36Z', 'f')}
+      ${K.shine('M14 31 L196 32', 1.4)}${[34, 70, 150, 186].map((x) => K.band(x, 28.5, 15.5, 4, 'a')).join('')}
+      ${K.shape('M104 45 Q100 57 86 71 Q82 75 78 72 Q90 59 96 45Z', 'a')}${K.shape('M112 28 H134 V45 H112Z', 'a')}${K.screw(117, 40, 1.8)}${K.screw(129, 40, 1.8)}
+      <path d="M186 4 Q176 8 180 18 Q194 36 194 36 Q194 36 180 56 Q176 66 186 72" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M186 4 Q176 8 180 18 Q194 36 194 36 Q194 36 180 56 Q176 66 186 72" fill="none" stroke="#d8b868" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
+      ${[16, 56].map((y) => K.line(`M181 ${y} l3 4`, 1.2, '#8a6a30')).join('')}${K.shape('M186 29 H200 V45 H186Z', '#8a2a1a')}
+      ${K.line('M185 6 L124 29 L185 70', 1.5, '#efe4c8')}<circle cx="124" cy="29" r="4.2" fill="${K.F('a')}" stroke="${INK}" stroke-width="1.2"/>
+      ${[26.5, 31].map((y) => `<path d="M126 ${y} L230 ${y + (y < 28 ? 1.4 : -0.4)}" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/><path d="M126 ${y} L230 ${y + (y < 28 ? 1.4 : -0.4)}" stroke="#ecdcb4" stroke-width="2" stroke-linecap="round"/><path d="M127 ${y} L142 ${y + 0.2}" stroke="#c8302f" stroke-width="2.2" stroke-linecap="round"/>`).join('')}
+      ${K.group(Array.from({ length: n }, (_, i) => `<g transform="translate(44 ${33 + i * 4.4})"><path d="M0 0 H56" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M0 0 H56" stroke="#ecdcb4" stroke-width="1.5" stroke-linecap="round"/><path d="M0 0 H9" stroke="#c8302f" stroke-width="1.6" stroke-linecap="round"/></g>`).join(''))}` }),
     stalkingRifle: (K, f, a, n) => ({ m: [236, 38], t: [104, 22], body: `
       ${K.tex('M4 48 L60 36 L176 36 L176 48 L120 50 L100 54 Q44 64 12 80 Q2 70 4 48Z', 'f')}${K.tex('M60 40 L96 40 L94 52 L64 54Z', 'f', 'k')}
       ${K.barrel(120, 236, 31, 8, 'a')}${K.shape('M96 26 H140 V40 H96Z', 'a')}${K.shape('M120 24 L132 24 L132 20 L140 20 L140 24Z', 'a')}
@@ -1729,6 +1826,23 @@
           o.connect(g).connect(bp);
           o.start(at);
           o.stop(at + 0.06);
+        }
+      }
+      if (p.clack) {
+        // (Bamboo: the bow's twang ends in a wooden clack as the chopsticks leave, and the spares
+        // rattle in their rack.)
+        for (const [at, f0, gg] of [[0.012, 1750, 0.1], [0.1, 1250, 0.05], [0.14, 1450, 0.035]]) {
+          const o = ac.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f0, t + at);
+          o.frequency.exponentialRampToValueAtTime(f0 * 0.68, t + at + 0.045);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t + at);
+          g.gain.exponentialRampToValueAtTime(gg, t + at + 0.002);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.05);
+          o.connect(g).connect(out);
+          o.start(t + at);
+          o.stop(t + at + 0.06);
         }
       }
       if (p.confetti) {

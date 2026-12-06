@@ -1,5 +1,5 @@
 // Moving scenery for the room styles, on the TV only, behind everything on the screen: bats flying past at
-// Halloween, leaves falling at Thanksgiving, balloons and confetti at a birthday, a disco ball dropping from the ceiling in the club, snow at Christmas, a tumbleweed in
+// Halloween, leaves falling at Thanksgiving, balloons and confetti at a birthday, steam off the hot pot, a disco ball dropping from the ceiling in the club, snow at Christmas, a tumbleweed in
 // the saloon… One moment at a time with quiet in between, and off for people who ask their phone
 // for less motion.
 //
@@ -265,6 +265,8 @@
     birthday: { sil: NIGHT, rims: [{ x: -0.5, y: -0.9, c: '#ff7ac0' }, { x: 1, y: -0.35, c: '#5ef0d8', o: 0.8 }] },
     // Thanksgiving: the candles on the table from above, the sunset in the window from the side.
     thanksgiving: { sil: NIGHT, rims: [{ x: -0.3, y: -1, c: '#ffbe6a' }, { x: 1, y: -0.35, c: '#ff8a5a', o: 0.75 }] },
+    // Hot Pot: the red lanterns' warm gold from above, the chili-red neon of the street from the side.
+    hotpot: { sil: NIGHT, rims: [{ x: -0.3, y: -1, c: '#ffb45a' }, { x: 1, y: -0.35, c: '#ff5a2a', o: 0.85 }] },
     // The Highlands pub: the peat fire, and the sky at the window (evening, rain, fog).
     // The duck pond at dawn (Shooting Gallery at the Highlands pub): a deep plum silhouette, the
     // low gold sun from the right, the pale sky's lilac.
@@ -2563,6 +2565,182 @@
       bdWho = who;
     },
     moments: [() => bdFloat(false), () => bdFloat(true), () => bdPopper(), () => bdConfetti(5), bdBlower, bdConga, bdGift, bdDisco, () => bdSong(), bdCake, () => bdCheers(bdWho || '')],
+  };
+
+  // ---------- Hot Pot ----------
+  // The hot pot restaurant at night (see hotPot() in lib/roomArt.js). Always: the pot bubbling
+  // (the red broth and the clear), steam rising off it, the lanterns swaying on their cords and
+  // glowing, the neon flickering through the moon window, and two diners (silhouettes): one at the
+  // left end of the table (her beer up now and then), one behind the pot dipping his chopsticks
+  // in. Now and then: a waiter brings a towering plate of beef (it wobbles); the noodle dance (a
+  // performer swinging a long ribbon of hand-pulled noodle round like a skipping rope); someone
+  // fanning their mouth at the mala; steam fogging someone's glasses; a toast (gānbēi!); the pot
+  // boiling over; fireworks over the night market; a waiter with a tray of beers. Any game: a sip
+  // slides a plate of dumplings over, finishing a drink is "Gānbēi!", a win is fireworks outside
+  // and the first dip in the pot.
+  const hpOn = () => current === 'hotpot';
+  Object.assign(PROPS, {
+    // A pair of chopsticks, held out and pointing down.
+    chopsticks: () => '<path d="M0 0 L9 15 M2 -0.6 L12.6 13.4" fill="none" stroke="#e8d8b0" stroke-width="1.3" stroke-linecap="round"/>',
+  });
+  // Where things are on the art (hotPot()).
+  const HP_LANTERNS = [[110, 140, 1], [290, 104, 0.85], [440, 150, 0.95], [1160, 150, 0.95], [1310, 104, 0.85], [1480, 140, 1]];
+  const HP_NEON = [[665, 405, '#ff3b5a', 1.1], [940, 258, '#3ef0ff', 1.2], [872, 330, '#5aff9a', 0.9], [954, 400, '#ff6ad0', 0.8], [665, 400, '#ffd23f', 0.7]];
+  // A lantern on its cord, as the art draws it (hotPotLanterns: the TV's stylesheet leaves those
+  // out while these are up), in its own box, 100 wide, from the beam down past its tassel.
+  const HP_LANTERN = (x, y, s) => {
+    const h = y + 82 * s - 34;
+    return { box: [x - 50, 34, 100, h], svg: `<svg viewBox="${x - 50} 34 100 ${n1(h)}" width="100%" height="100%" overflow="visible"><path d="M${x} 34 V${n1(y - 46 * s)}" stroke="#140403" stroke-width="2.4"/><g transform="translate(${x} ${y}) scale(${s})"><rect x="-14" y="-46" width="28" height="10" rx="2" fill="#d8a038"/><ellipse rx="34" ry="38" fill="#d8261a"/><path d="M0 -38 V38 M-18 -33 Q-30 0 -18 33 M18 -33 Q30 0 18 33" stroke="#8e0f0a" stroke-width="2.6" fill="none"/><ellipse cx="-12" cy="-10" rx="8" ry="18" fill="#ffb070" opacity="0.4"/><rect x="-14" y="36" width="28" height="10" rx="2" fill="#d8a038"/><g class="hp-tassel"><path d="M-6 46 V72 M0 46 V77 M6 46 V72" stroke="#e8b040" stroke-width="3"/></g></g></svg>` };
+  };
+  // A plate of dumplings (a sip slides one over).
+  const HP_DUMPLINGS = '<svg viewBox="-30 -20 60 30" width="1em" height="0.5em"><ellipse cy="4" rx="28" ry="8" fill="#f4efe6"/><ellipse cy="4" rx="22" ry="5.4" fill="none" stroke="#3a6ab8" stroke-width="1.4"/>' + [[-12, 0], [0, -3], [12, 0], [-5, 4], [7, 4]].map(([x, y]) => `<path d="M${x - 8} ${y + 2} Q${x - 8} ${y - 9} ${x} ${y - 9} Q${x + 8} ${y - 9} ${x + 8} ${y + 2}Z" fill="#f8ecd0"/><path d="M${x - 5} ${y - 6} l2 -2 l2 2 l2 -2 l2 2 l2 -2" stroke="#d8c49a" stroke-width="0.8" fill="none"/>`).join('') + '</svg>';
+  // A tower of plates of thin-sliced beef (rolled, marbled), its bottom at (0, 0), 40 tall.
+  const hpTower = (n = 6) => Array.from({ length: n }, (_, k) => {
+    const y = -k * 7;
+    return `<ellipse cx="0" cy="${y}" rx="12" ry="2.8" fill="#f4efe6"/><path d="M-11.5 ${y} Q0 ${y + 4} 11.5 ${y}" stroke="#3a6ab8" stroke-width="0.8" fill="none"/>${[-7, -2.4, 2.4, 7].map((x, i) => `<ellipse cx="${x}" cy="${y - 2.4 - (i % 2)}" rx="3" ry="2.2" fill="#c4363a"/><path d="M${x - 1.6} ${y - 2.8 - (i % 2)} q1.6 -1.4 3 0" stroke="#f6d4cc" stroke-width="0.6" fill="none"/>`).join('')}`;
+  }).join('');
+  // The people at the table, silhouettes against the lanterns and the neon: one sitting at the
+  // left end (on the TV's left edge), her beer up now and then; one behind the pot (between the
+  // table and the leaderboard), leaning in, dipping his chopsticks into the red side. Cut round
+  // the pot's rim and the ladle in front.
+  const HP_DINER_L = behindCounter('hp-cut-l', 122, 772, 300, { hair: 'ponytail', build: 'slim', arms: ['down', [60, 70]], holding: 'pint', hooks: { armF: 'hp-raise' } });
+  const HP_DINER_R = behindCounter('hp-cut-r', 1112, 772, 350, { hair: 'short', build: 'broad', flip: true, lean: 8, arms: ['down', [34, 52]], holding: 'chopsticks', hooks: { armF: 'hp-dip' } }, 'M950 806 A150 40 0 0 1 1250 806Z M1190 812 L1290 760 L1300 772 L1196 818Z');
+  // A waiter with the tower of beef held out in front (in colour: the meat, the plates).
+  const HP_WAITER_LOOK = { hair: 'short', topStyle: 'apron', pose: 'carry', arms: ['carry', 'carry'], cls: 'fg-walk' };
+  const HP_WAITER = (() => {
+    const [hx, hy] = figure.points(HP_WAITER_LOOK).handF;
+    return `<svg viewBox="0 0 60 120" width="0.5em" height="1em" overflow="visible">${figureAt(30, 118, 120, HP_WAITER_LOOK)}<g transform="translate(${n1(hx + 6)} ${n1(hy - 1)})"><g class="hp-wobble">${hpTower(7)}</g></g></svg>`;
+  })();
+  // A waiter with a tray of beers up on one hand.
+  const HP_BEERS = figure({ hair: 'bun', topStyle: 'apron', bottomStyle: 'skirt', pose: 'serve', holding: 'tray', tray: ['pint', 'pint', 'pint'], hooks: { legF: 'sc-legs-f', legB: 'sc-legs-b' } });
+  // The noodle dance: a performer, facing us, arms out, swinging a long ribbon of hand-pulled
+  // noodle round between both hands like a skipping rope (hp-noodle, two loops a beat apart).
+  const HP_DANCER_LOOK = { facing: 'front', hair: 'bun', build: 'slim', arms: [[70, 30], [70, 30]], legs: ['wide', 'wide'] };
+  const HP_DANCER = (() => {
+    const { handF: f, handB: b } = figure.points(HP_DANCER_LOOK);
+    const [mx, my] = [(f[0] + b[0]) / 2, (f[1] + b[1]) / 2];
+    const loop = (dy, w) => `<path d="M${pt(b)} C${n1(b[0] - 10)} ${n1(b[1] + dy)} ${n1(f[0] + 10)} ${n1(f[1] + dy)} ${pt(f)}" stroke="#f4e2b0" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+    const turn = `style="transform-box:view-box;transform-origin:${n1(mx)}px ${n1(my)}px"`;
+    return `<svg viewBox="0 0 60 120" width="0.5em" height="1em" overflow="visible"><g class="hp-noodle" ${turn}>${loop(58, 1.6)}</g><g class="hp-noodle b" ${turn}>${loop(44, 1.2)}</g>${figureAt(30, 118, 120, HP_DANCER_LOOK)}</svg>`;
+  })();
+  // Close up, from the waist: someone fanning their mouth at the mala (side on, a hand flapping at
+  // it: hp-fan), and someone whose glasses steam up (facing us: the lenses, in colour, go white).
+  const HP_FANNER_LOOK = { hair: 'curly', arms: ['down', 'drink'], crop: 'waist', hooks: { armF: 'hp-fan' } };
+  const HP_FANNER = (() => {
+    const [mx, my] = figure.points(HP_FANNER_LOOK).mouth;
+    return `<svg viewBox="0 0 60 76" width="0.79em" height="1em" overflow="visible">${figureAt(30, 118, 120, HP_FANNER_LOOK)}<g class="hp-heat">${[0, 1, 2].map((k) => `<path d="M${n1(mx + 4 + k * 3)} ${n1(my - 2 + k * 2)} q2 -2 4 0 q2 2 4 0" stroke="#ff6a2a" stroke-width="1.2" fill="none" stroke-linecap="round"/>`).join('')}</g></svg>`;
+  })();
+  const HP_SPECS_LOOK = { facing: 'front', hair: 'bob', arms: ['down', 'down'], crop: 'waist' };
+  const HP_SPECS = (() => {
+    const [hx, hy] = figure.points(HP_SPECS_LOOK).head;
+    const lens = (x) => `<circle cx="${n1(x)}" cy="${n1(hy + 0.4)}" r="2.3" fill="#9ad8f0" fill-opacity="0.45" stroke="#c8962e" stroke-width="0.7"/><circle class="hp-fog" cx="${n1(x)}" cy="${n1(hy + 0.4)}" r="2.3" fill="#f4f6f8"/>`;
+    return `<svg viewBox="0 0 60 76" width="0.79em" height="1em" overflow="visible">${figureAt(30, 118, 120, HP_SPECS_LOOK)}${lens(hx - 2.6)}${lens(hx + 2.6)}<path d="M${n1(hx - 0.4)} ${n1(hy + 0.2)} h0.8" stroke="#c8962e" stroke-width="0.7"/></svg>`;
+  })();
+  // A line across the middle, in the restaurant's font.
+  const hpSay = (html, life = 3000, top = '26vh') => inFront(html, { left: '0', right: '26vw', top }, life).classList.add('sc-oneeighty', 'ton', 'vv', 'hp');
+  // Steam rising off the pot (a puff, in vw/vh, from art units).
+  const hpPuff = (x, y, big = 1) => { const [vx, vy] = artAt(x, y); drift('', { from: [vx, vy], to: [vx + rand(-3, 3), vy - rand(14, 24) * big], dur: rand(3, 4.5), size: 10 }).classList.add('hp-puff'); };
+  // Fireworks over the night market, in the moon window.
+  function hpFireworks(n = 3) {
+    for (let i = 0; i < n; i++) {
+      later(() => {
+        // (Up in the window's top right, which the table and the leaderboard leave in view.)
+        const [x, y] = artAt(rand(850, 975), rand(150, 250));
+        burst(['•', '✦', '•'], { x, y, n: 32, spread: 6, size: [13, 22], colors: [pick(['#ffd23f', '#ff4a3a', '#ff9ad0']), pick(['#3ef0ff', '#ffffff', '#ff8a2a'])], rise: [-6, 6], fall: [4, 10] });
+        cue('boom');
+      }, i * 900);
+    }
+  }
+  // A waiter brings a towering plate of beef across the floor.
+  function hpMeat() {
+    vvWalk(HP_WAITER, { vh: 30, dur: 14 });
+    later(() => hpSay('<b>More beef!</b>', 2400, '28vh'), 4000);
+  }
+  // The diner at the left end steps away while someone's on at the left edge.
+  const hpAway = (ms) => { const d = layer?.querySelector('.hp-diner'); if (!d) return; d.classList.add('away'); later(() => d.classList.remove('away'), ms); };
+  // The noodle dance, at the left edge.
+  function hpNoodles() {
+    hpAway(9600);
+    popup(HP_DANCER, { x: 0.5, bottom: 0, size: 0.4 * innerHeight, life: 9000 });
+    cue('whoosh', 900);
+    cue('whoosh', 2200);
+    later(() => hpSay('<b>The noodle dance!</b>', 2800), 1400);
+    cue('cheer', 6000);
+  }
+  // Someone's met the mala: fanning their mouth, sweating, and the ice water slides over.
+  function hpFan() {
+    hpAway(6800);
+    popup(HP_FANNER, { x: 1, bottom: 0, size: 0.32 * innerHeight, life: 6200 });
+    later(() => { for (let k = 0; k < 3; k++) later(() => drift('💧', { from: [rand(8, 12), 72], to: [rand(8, 14), 84], dur: 1.4, size: 18, opacity: 0.85 }), k * 400); }, 1500);
+    later(() => hpSay('<b>So spicy!</b><small>Ice water, quick! 🧊</small>', 3000, '28vh'), 1300);
+    later(() => { slide('🥛', { y: 88, size: 44 }); cue('slide', 200); }, 3200);
+  }
+  // The steam off the pot fogs someone's glasses.
+  function hpSpecs() {
+    hpAway(7000);
+    popup(HP_SPECS, { x: 1, bottom: 0, size: 0.32 * innerHeight, life: 6400 });
+    later(() => { for (let k = 0; k < 6; k++) later(() => drift('', { from: [rand(3, 10), 100], to: [rand(3, 12), 66], dur: 2.4, size: 10 }).classList.add('hp-puff', 'big'), k * 220); }, 900);
+    later(() => hpSay('<b>All steamed up!</b>', 2600, '28vh'), 2600);
+  }
+  // A toast: her beer up, the clink, "Gānbēi!".
+  function hpToast(name = '', say = true) {
+    layer?.querySelectorAll('.hp-diner').forEach((d) => { d.classList.remove('toasting'); void d.offsetWidth; d.classList.add('toasting'); });
+    cue('clink', 900);
+    if (say) later(() => hpSay(`<b>Gānbēi!</b><small>${name ? `To ${esc(name)}!` : 'Bottoms up!'}</small>`, 2800), 700);
+  }
+  // The pot boils over: big bubbles, the red broth foaming up over the rim, a cloud of steam.
+  function hpBoil() {
+    cue('sizzle');
+    cue('sizzle', 900);
+    hwPut('<i></i>', [960, 776, 160, 60], ['hp-foam'], 5200);
+    for (let k = 0; k < 16; k++) later(() => hpPuff(rand(990, 1210), rand(780, 800), 1.4), k * 180);
+    later(() => hpSay('<b>Boiling over!</b><small>Turn it down!</small>', 2800), 900);
+  }
+  // A waiter goes by with a tray of beers.
+  const hpBeers = () => { vvWalk(HP_BEERS, { vh: 28, dur: 10 }); cue('clink', 2000); };
+  const hpWatch = vvWatch({
+    finish: (p) => {
+      hpToast('', false);
+      later(() => hpSay(`<b>Gānbēi!</b><small>${esc(p.name)}, finish your drink</small>`, 3200, '24vh'), 300);
+    },
+    sip: () => { slide(HP_DUMPLINGS, { y: 89, size: 54 }); cue('slide', 200); },
+    over: (s) => {
+      const w = s?.game?.winnerId ?? s?.game?.winner;
+      const p = (s?.players || []).find((x) => x.id === w);
+      hpFireworks(4);
+      later(() => hpSay(`<b>${p ? `${esc(p.name)} wins!` : 'Gānbēi!'}</b>${p ? '<small>First dip in the pot 🥢</small>' : ''}`, 3800, '24vh'), 800);
+      cue('cheer', 900);
+      later(() => burst(['🌶️', '🥟', '🏮', '🥢'], { x: 8, y: 80, n: 14, spread: 10 }), 1600);
+    },
+  });
+  SCENES.hotpot = {
+    decor() {
+      hpWatch.reset();
+      if (!hpOn()) return;
+      // The lanterns, swaying on their cords, glowing.
+      HP_LANTERNS.forEach(([x, y, s], i) => {
+        const { box, svg } = HP_LANTERN(x, y, s);
+        const [vx, vy] = artAt(x, y);
+        el('', { left: `${vx}vw`, top: `${vy}vh`, '--s': s * 1.1, animationDelay: `-${rand(0, 2).toFixed(1)}s` }).classList.add('hl-lamp', 'hp-glow');
+        hwPut(svg, box, ['hp-lantern'], 0, { animationDelay: `-${(i * 1.7).toFixed(1)}s`, animationDuration: `${(4.6 + (i % 3) * 0.7).toFixed(1)}s` });
+      });
+      // The neon through the window, flickering.
+      HP_NEON.forEach(([x, y, c, s], i) => { const [vx, vy] = artAt(x, y); el('', { left: `${vx}vw`, top: `${vy}vh`, '--c': c, '--s': s, animationDelay: `-${(i * 2.3).toFixed(1)}s`, animationDuration: `${(5 + i * 1.3).toFixed(1)}s` }).classList.add('hp-neon'); });
+      // The diners.
+      for (const b of [HP_DINER_L, HP_DINER_R]) hwPut(b.svg, [b.x0, b.y0, b.w, b.ht], ['hp-diner', 'blk'], 0, { fontSize: `${hwPx(b.w).toFixed(1)}px` });
+      // The pot: its glow, bubbles coming up in both broths, steam rising.
+      hwPut('', [930, 730, 340, 160], ['hp-potglow']);
+      for (let k = 0; k < 16; k++) {
+        const red = k % 2 === 0;
+        const x = red ? rand(995, 1085) : rand(1120, 1210);
+        const y = rand(786, 826);
+        const [vx, vy] = artAt(x, y);
+        el('', { left: `${vx}vw`, top: `${vy}vh`, '--s': rand(0.7, 1.4).toFixed(2), animationDelay: `-${rand(0, 2).toFixed(2)}s`, animationDuration: `${rand(1.1, 2.2).toFixed(2)}s` }).classList.add('hp-bub', red ? 'red' : 'clear');
+      }
+      for (const [x, y, s] of [[1040, 786, 1.5], [1160, 790, 1.4], [1100, 776, 1.2]]) { const [vx, vy] = artAt(x, y); el('<i></i><i></i><i></i>', { left: `${vx}vw`, top: `${vy}vh`, '--s': s }).classList.add('tg-steam', 'hp-steam'); }
+    },
+    update: hpWatch,
+    moments: [hpMeat, hpNoodles, hpFan, hpSpecs, () => hpToast(), hpBoil, () => hpFireworks(), hpBeers],
   };
 
   // (The drawn madame, peacock, cyclist and balloon take over from the emoji ones.)

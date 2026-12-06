@@ -4,7 +4,7 @@
 // and a tune, played on the fly with the Web Audio API: the blues on the dive bar's jukebox, a
 // lute in the tavern, Drunken Sailor on the pirate ship, Shenandoah at the lighthouse, a fiddle and
 // the pipes in the Highlands pub, Bach on the organ at Halloween, a fiddle and banjo at Thanksgiving,
-// a bouncy party tune at a birthday...
+// a bouncy party tune at a birthday, a guzheng and a pipa at the hot pot restaurant...
 // Classic is quiet.
 //
 //   Ambience.set(style, level, { party })   start, switch or stop (level 0 = off, up to 1)
@@ -690,6 +690,102 @@
     ];
   }
 
+  // Hot Pot: a tune of our own in G major pentatonic, warm and easy, on a guzheng (a plucked
+  // zither: each note slides into place from a touch above, bright, then mellow) and, every other
+  // time round, a pipa (its long notes a fast tremolo of plucks). The zheng rolls the chord at the
+  // top of each bar over a soft bass, a mellow beat (a soft kick, a woodblock, a shaker) under it;
+  // in party mode quicker, over the full beat. Round it, the restaurant: the murmur of a full room,
+  // bowls and chopsticks clinking, the pots bubbling. A bar is 8 eighths; a chord a bar.
+  const TEAHOUSE = [
+    [74, 2], [76, 1], [74, 1], [71, 2], [69, 2],
+    [67, 3], [69, 1], [71, 4],
+    [74, 2], [79, 2], [76, 1], [74, 1], [71, 2],
+    [69, 6], [null, 2],
+    [71, 2], [74, 1], [76, 1], [79, 2], [76, 2],
+    [74, 1], [76, 1], [74, 1], [71, 1], [69, 4],
+    [67, 2], [69, 1], [71, 1], [74, 2], [69, 2],
+    [67, 6], [null, 2],
+    [79, 2], [81, 1], [79, 1], [76, 2], [74, 2],
+    [76, 3], [74, 1], [71, 4],
+    [74, 2], [76, 1], [79, 1], [81, 2], [83, 2],
+    [81, 6], [null, 2],
+    [79, 1], [76, 1], [74, 2], [76, 1], [79, 1], [76, 2],
+    [74, 2], [71, 2], [69, 2], [71, 2],
+    [74, 1], [71, 1], [69, 2], [64, 2], [69, 2],
+    [67, 6], [null, 2],
+  ];
+  const HP_G = [43, 55, 59, 62];
+  const HP_EM = [40, 55, 59, 64];
+  const HP_C = [48, 55, 60, 64];
+  const HP_D = [38, 54, 57, 62];
+  const TEAHOUSE_CHORDS = [HP_G, HP_EM, HP_G, HP_D, HP_EM, HP_C, HP_D, HP_G, HP_C, HP_EM, HP_G, HP_D, HP_C, HP_G, HP_D, HP_G];
+  // A guzheng: a pluck that slides down into the note, a bright edge that fades fast, a mellow ring.
+  function zheng(out, t, f, len, gain) {
+    const ring = Math.max(0.7, len * 1.5);
+    const o = ac.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(f * 1.025, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.07);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + ring + 0.05);
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(6000, f * 6), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(300, f * 1.2), t + 0.3);
+    lp.connect(out);
+    note(lp, t, { freq: f, len: 0.35, gain: gain * 0.5, type: 'sawtooth', attack: 0.003 });
+  }
+  // A pipa: plucked, brighter; a long note is a tremolo, plucked over and over, swelling.
+  function pipa(out, t, f, len, gain) {
+    if (len < 0.5) return zheng(out, t, f, len, gain);
+    for (let at = 0; at < len; at += 0.065) {
+      const k = at / len;
+      note(out, t + at, { freq: f, len: 0.1, gain: gain * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, k * 1.4))), type: 'triangle', attack: 0.002 });
+    }
+  }
+  function teahouse(out) {
+    const bpm = party ? 122 : 88;
+    const eighth = 60 / bpm / 2;
+    let step = 0;
+    let at = 0;
+    let bar = 0;
+    let pass = 0;
+    let chord = HP_G;
+    return [
+      sequencer(bpm * 2, (t, n) => {
+        const k = n % 8;
+        if (k === 0) {
+          chord = TEAHOUSE_CHORDS[bar++ % TEAHOUSE_CHORDS.length];
+          // (The zheng rolls the chord, low to high.)
+          chord.slice(1).forEach((m, j) => zheng(out, t + j * 0.06, hz(m), eighth * 4, 0.012));
+        }
+        if (k === 0 || k === 4) note(out, t, { freq: hz(k === 0 ? chord[0] : chord[0] + 7), len: eighth * 3.5, gain: 0.05, type: 'triangle', attack: 0.01 });
+        if (party) beat(out, t, n, 8, eighth, null, 0.03);
+        else {
+          if (k === 0 || k === 5) note(out, t, { freq: 96, to: 44, len: 0.22, gain: 0.07, type: 'sine', attack: 0.003 });
+          if (k === 2 || k === 6) note(out, t, { freq: 980, to: 900, len: 0.07, gain: 0.022, type: 'sine', attack: 0.001 });
+          hit(out, t, { type: 'bandpass', freq: 6500, q: 1.2, gain: k % 2 ? 0.006 : 0.01, len: 0.05 });
+        }
+        if (at === 0) {
+          const [m, len] = TEAHOUSE[step];
+          if (m) (pass % 2 ? pipa : zheng)(out, t, hz(m), len * eighth, 0.034);
+          at = len;
+          step = (step + 1) % TEAHOUSE.length;
+          if (step === 0) pass += 1;
+        }
+        at -= 1;
+      }, { own: true }),
+      now(9, (t) => CUES.murmur(out, t)),
+      now(7, (t) => CUES.bowls(out, t)),
+      now(16, (t) => CUES.bubble(out, t)),
+    ];
+  }
+
   // ---------- The rooms ----------
 
   // Birds singing in the vines or the garden: a few quick rising chirps.
@@ -930,6 +1026,9 @@
     // A birthday: the party tune (in party mode quicker, over the full beat), balloons squeaking,
     // a popper now and then.
     birthday: (out) => birthdayTune(out),
+    // Hot Pot: the teahouse tune on the guzheng and the pipa (in party mode quicker, over the full
+    // beat), and the restaurant round it: the murmur, the bowls, the pots bubbling.
+    hotpot: (out) => teahouse(out),
     // Under the pergola in Tuscany: a mandolin serenade over a guitar, birds in the vines (crickets
     // and an owl once the sun's going down).
     vineyard: (out) => [
@@ -1555,6 +1654,62 @@
     snap(out, t) {
       hit(out, t, { freq: 2600, gain: 0.2, len: 0.05, attack: 0.001 });
       hit(out, t + 0.02, { type: 'bandpass', freq: 900, q: 2, gain: 0.1, len: 0.06, attack: 0.001 });
+    },
+    // A full restaurant talking: a swell of voices (filtered noise, wavering), and away again.
+    murmur(out, t) {
+      const src = noise();
+      src.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 420 + Math.random() * 200;
+      f.Q.value = 0.8;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.03, t + 1.6);
+      g.gain.setValueAtTime(0.03, t + 3.4);
+      g.gain.linearRampToValueAtTime(0.0001, t + 5.5);
+      const lfo = ac.createOscillator();
+      lfo.frequency.value = 3 + Math.random() * 2;
+      const depth = ac.createGain();
+      depth.gain.value = 0.012;
+      lfo.connect(depth).connect(g.gain);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, Math.random());
+      lfo.start(t);
+      src.stop(t + 5.6);
+      lfo.stop(t + 5.6);
+    },
+    // Porcelain: a spoon on a bowl, chopsticks set down, two cups.
+    bowls(out, t) {
+      for (let k = 0; k < pick([1, 2, 3]); k++) {
+        const f = 1900 + Math.random() * 1500;
+        note(out, t + k * (0.12 + Math.random() * 0.2), { freq: f, len: 0.35, gain: 0.014, type: 'sine', attack: 0.001 });
+        note(out, t + k * 0.15 + 0.002, { freq: f * 2.7, len: 0.12, gain: 0.005, type: 'sine', attack: 0.001 });
+      }
+    },
+    // The pot bubbling: little pops, coming up through the broth.
+    bubble(out, t) {
+      for (let k = 0; k < 10; k++) {
+        const f = 180 + Math.random() * 260;
+        note(out, t + k * 0.11 + Math.random() * 0.06, { freq: f, to: f * 2.2, len: 0.06, gain: 0.035, type: 'sine', attack: 0.004 });
+      }
+    },
+    // A long noodle whirling through the air.
+    whoosh(out, t) {
+      const src = noise();
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 2;
+      f.frequency.setValueAtTime(500, t);
+      f.frequency.exponentialRampToValueAtTime(2600, t + 0.25);
+      f.frequency.exponentialRampToValueAtTime(700, t + 0.5);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.08, t + 0.2);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, Math.random());
+      src.stop(t + 0.6);
     },
     // Two steins meeting.
     clink(out, t) {

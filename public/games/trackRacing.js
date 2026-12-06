@@ -102,7 +102,7 @@
   //                      presents' wrapping (null: red, green and gold)
   //   tree, trees        what stands about in the fields (treeAbove, treeModel), on what share of spots
   //   stand, seat, crowd, roof   the grandstand (2D, 3D), its crowd's colours ('ghosts'; null: anyone)
-  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch, balloons), its colours, a
+  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch, balloons, gate), its colours, a
   //                      prop on top of each post and what it stands on (from above)
   //   bridge             the figure eight's bridge: slab, deck, line, rail (2D); concrete, trim (3D)
   //   sky                colours and a skyline for the sky all round (skyCanvas), or a whole one: draw
@@ -148,6 +148,12 @@
   // dark far off.
   const SPACE_WX = { light: [0.95, 0.95, 1], sky: ['#030210', '#120a2e'], haze: [0.02, 0.015, 0.06], far: 900, flat: 'rgba(6, 4, 30, 0.25)' };
   const RAINBOW_WX = Object.fromEntries(Object.keys(WX).map((k) => [k, SPACE_WX]));
+  // The night market (Hot Pot): a warm night, the stalls and lanterns lighting the street (not as
+  // dark as a night out on the open road); its rain comes at night too, the neon shining in the wet.
+  const HOTPOT_WX = {
+    night: { light: [0.56, 0.46, 0.5], sky: ['#05040c', '#2a1232'], haze: [0.12, 0.06, 0.1], far: 620, lamps: true, flat: 'rgba(30, 8, 30, 0.42)' },
+    rain: { light: [0.4, 0.4, 0.54], sky: ['#05040c', '#1e1432'], haze: [0.07, 0.05, 0.1], far: 460, wet: 1, lamps: true, fall: 'rain', flat: 'rgba(14, 8, 40, 0.5)' },
+  };
   const RAINBOW = ['#ff3b5c', '#ff8a1f', '#ffd23f', '#4ade5a', '#2ab8ff', '#5a6aff', '#b04aff'];
 
   const RACE_THEMES = {
@@ -339,6 +345,20 @@
       sky: { skyline: 'city', lights: '#ff5fae' },
       along: { kind: 'balloons', size: [12, 4], every: 11 }, field: { kinds: [['🎁', 0.45], ['balloons', 0.8], ['🎂', 1]], count: 30, size: [8, 4] },
       words: { go: 'PARTY!', final: '🎈 Final lap!', finish: '🎂' },
+    },
+    // Hot Pot: a street circuit through the night market. Brick streets, strings of red lanterns
+    // for barriers, barrels of soy and beer on the bends, street lamps, food stalls and neon signs
+    // along the fence and out in the side streets, a dragon gate (a paifang: red pillars, a tiled
+    // roof) over the start, the city lit up beyond. The server races it at night, mostly (or in
+    // the rain, which here is a rainy night: the neon shining in the wet).
+    hotpot: {
+      ground: 'brick', verge: 'cobble', out: [0.1, 0.04, 0.04], line: '#fff1dc', kerb: '#fff1dc', kerbAlt: '#d8261a',
+      barrier: 'bunting', wall: '#d8261a', wall2: '#f5b83d', stack: 'barrels', tree: 'lamp', trees: 0.3, lamp: 'warm',
+      stand: '#3a0e08', seat: [0.42, 0.1, 0.06], crowd: ['#d8261a', '#f5b83d', '#fff1dc', '#2a2a2a', '#3ef0ff'], roof: '#d8261a',
+      gantry: 'gate', post: [0.78, 0.12, 0.08], beam: '#d8261a',
+      sky: { skyline: 'city', lights: '#ff3b5a' }, wx: HOTPOT_WX,
+      along: { kind: 'redlantern', size: [12, 3], every: 9 }, field: { kinds: [['stall', 0.45], ['neonbowl', 0.75], ['🥟', 0.88], ['🍜', 1]], count: 32, size: [9, 5] }, glow: 'fire',
+      words: { final: '🏮 Final lap!', finish: '🍲' },
     },
     // The Highlands: heather, dry stone walls, Scots pines, the hills.
     stpatricks: {
@@ -1782,6 +1802,36 @@
     c.strokeStyle = th.gantry === 'neon' ? '#29f0ff' : pal.accent;
     c.lineWidth = 2;
     c.stroke();
+    if (th.gantry === 'gate') {
+      // (Hot Pot's dragon gate, from above: its tiled roof across the road, the eaves swept out at
+      // the ends, a gold ridge along the top and the sign board, the red pillars, lanterns.)
+      c.save();
+      c.translate(sh.xs[i], sh.ys[i]);
+      c.rotate(Math.atan2(sh.ny[i], sh.nx[i]));
+      const w = span + 10;
+      c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      c.fillRect(-w + 4, -3, w * 2, 11);
+      c.fillStyle = '#2a1416';
+      c.beginPath();
+      c.moveTo(-w - 3, -8); c.quadraticCurveTo(0, -3.5, w + 3, -8); c.lineTo(w, 6); c.quadraticCurveTo(0, 4.5, -w, 6); c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      c.lineWidth = 1;
+      for (let x = -w + 3; x < w; x += 3.2) { c.beginPath(); c.moveTo(x, -4); c.lineTo(x, 4.5); c.stroke(); }
+      c.fillStyle = '#f5b83d';
+      c.fillRect(-w, -0.9, w * 2, 1.8);
+      c.fillRect(-8, -3, 16, 6);
+      c.fillStyle = '#d8261a';
+      c.fillRect(-6.5, -1.8, 13, 3.6);
+      for (const side of [-1, 1]) {
+        c.fillStyle = hex(th.post);
+        c.fillRect(side * span - 3.5, -3.5, 7, 7);
+        c.drawImage(glowSprite('fire'), side * span * 0.5 - 9, 3, 18, 18);
+        c.fillStyle = '#e02a1a';
+        c.beginPath(); c.arc(side * span * 0.5, 12, 2.6, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+    }
     if (th.gantry === 'balloons') {
       // (A birthday's balloon arch, from above: a row of balloons across the road.)
       const BAL = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'];
@@ -2158,6 +2208,9 @@
     // (A birthday's balloons stand along the fence and out on the lawn, with presents and cakes:
     // see extrasOf.)
     birthday: [['balloons', 46, 0.62], ['🎁', 28, 0.9], ['🎂', 30, 0.9]],
+    // (Hot Pot's red lanterns glow, strung along the fence; its food stalls and neon signs stand in
+    // the side streets too: see extrasOf.)
+    hotpot: [['stall', 46, 0.95], ['redlantern', 40, 0.5, 0, true], ['neonbowl', 36, 1, 0, true], ['🥟', 26, 0.9], ['🍜', 28, 0.9]],
     stpatricks: [['whisky', 30, 0.66], ['stone', 50, 0.4]],
   };
   const CELL = 256; // pixels a prop's square
@@ -2580,6 +2633,65 @@
       c.fillStyle = '#7a5a2a';
       c.fillRect(38, 62, 24, 4);
       for (const [x, col] of [[36, '#a8321e'], [64, '#d8a030']]) { c.fillStyle = col; c.beginPath(); c.ellipse(x, 84, 5, 12, x < 50 ? 0.3 : -0.3, 0, Math.PI * 2); c.fill(); }
+    },
+    // A night-market food stall (Hot Pot): a striped awning on poles, a lantern each side, the
+    // counter, a big pot steaming on it and skewers of fish balls.
+    stall(c) {
+      for (const x of [14, 84]) fillRound(c, x, 22, 3, 77, 1, '#2a1a14');
+      fillRound(c, 10, 62, 80, 37, 2, '#7a2014');
+      fillRound(c, 26, 72, 48, 16, 2, '#f5b83d');
+      fillRound(c, 30, 75, 40, 10, 1, '#7a2014');
+      c.fillStyle = 'rgba(255, 210, 130, 0.35)';
+      c.fillRect(12, 34, 76, 28);
+      poly(c, '#d8261a', 'M6 14 H94 V30 H6Z');
+      for (let k = 0; k < 6; k++) poly(c, '#fff1dc', `M${10 + k * 15} 14 h7 v16 h-7Z`);
+      c.fillStyle = '#d8261a';
+      for (let x = 6; x < 94; x += 11) { c.beginPath(); c.arc(x + 5.5, 30, 5.5, 0, Math.PI); c.fill(); }
+      for (const x of [20, 80]) {
+        c.fillStyle = '#ff3a20';
+        c.beginPath(); c.ellipse(x, 44, 6, 7.5, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#f5b83d';
+        c.fillRect(x - 3, 35.5, 6, 2); c.fillRect(x - 3, 50.5, 6, 2);
+      }
+      poly(c, '#c8ccd2', 'M24 50 H52 L50 62 H26Z');
+      c.fillStyle = '#c41c0c';
+      c.beginPath(); c.ellipse(38, 50, 14, 3.4, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255, 250, 240, 0.4)';
+      for (const [x, y, r] of [[34, 42, 5], [42, 36, 6], [36, 29, 5]]) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = '#d8b878';
+      c.lineWidth = 1.2;
+      for (const x of [60, 66, 72]) { c.beginPath(); c.moveTo(x, 62); c.lineTo(x + 2, 38); c.stroke(); for (const y of [44, 50]) { c.fillStyle = '#f4f0e8'; c.beginPath(); c.arc(x + 1.6, y, 2.8, 0, Math.PI * 2); c.fill(); } }
+    },
+    // A red lantern hung from a post's arm (Hot Pot's, strung along the fence: it glows).
+    redlantern(c) {
+      fillRound(c, 26, 8, 4, 91, 1, '#2a1410');
+      fillRound(c, 26, 8, 34, 3, 1, '#2a1410');
+      c.strokeStyle = '#2a1410';
+      c.lineWidth = 1;
+      c.beginPath(); c.moveTo(58, 11); c.lineTo(58, 22); c.stroke();
+      c.fillStyle = '#e02a1a';
+      c.beginPath(); c.ellipse(58, 40, 17, 19, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#8e0f0a';
+      c.lineWidth = 1.4;
+      for (const k of [-9, 0, 9]) { c.beginPath(); c.moveTo(58 + k * 0.6, 22); c.quadraticCurveTo(58 + k * 1.4, 40, 58 + k * 0.6, 58); c.stroke(); }
+      c.fillStyle = 'rgba(255, 190, 120, 0.45)';
+      c.beginPath(); c.ellipse(52, 34, 4, 9, 0, 0, Math.PI * 2); c.fill();
+      fillRound(c, 51, 19, 14, 4, 1, '#f5b83d');
+      fillRound(c, 51, 57, 14, 4, 1, '#f5b83d');
+      c.strokeStyle = '#f5b83d';
+      c.lineWidth = 1.6;
+      for (const x of [55, 58, 61]) { c.beginPath(); c.moveTo(x, 61); c.lineTo(x, 74); c.stroke(); }
+    },
+    // A neon sign on two posts (Hot Pot's night market): a bowl of noodles steaming, chopsticks in it.
+    neonbowl(c) {
+      for (const x of [20, 76]) fillRound(c, x, 58, 4, 42, 1, '#2a2622');
+      fillRound(c, 4, 10, 92, 54, 6, '#140a14');
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      const tube = (d, col) => { glow(c, col, 6); c.lineWidth = 3.4; c.strokeStyle = col; c.stroke(new Path2D(d)); c.shadowBlur = 0; c.lineWidth = 1.1; c.strokeStyle = 'rgba(255, 255, 255, 0.85)'; c.stroke(new Path2D(d)); };
+      tube('M28 38 H72 Q70 56 50 57 Q30 56 28 38Z', '#ff3b5a');
+      tube('M40 31 q-4 -6 0 -12 M50 31 q-4 -6 0 -12 M60 31 q-4 -6 0 -12', '#3ef0ff');
+      tube('M58 36 L80 16 M63 37 L84 19', '#ffd23f');
     },
     // A bunch of balloons on their strings, tied down (a birthday).
     balloons(c) {
@@ -3571,8 +3683,8 @@
 
   // Over the start line: a gantry (posts either side, a beam across, five lights), a gothic arch
   // (Halloween's, jack-o'-lanterns on its pinnacles; the castle's), a neon arcade gantry (glowing
-  // posts, a rainbow sign), bamboo posts with a torch on each (the tiki bar's), or a birthday's
-  // balloon arch.
+  // posts, a rainbow sign), bamboo posts with a torch on each (the tiki bar's), a birthday's
+  // balloon arch, or Hot Pot's dragon gate.
   function gantryModel(m, tr, sh, pal, th) {
     const i = sh.startI;
     const a = sh.head[i];
@@ -3615,6 +3727,41 @@
       const [sx, sy] = back(2.4);
       m.box(sx, sy, a, 0.3, span - 6, 31, 35, pal.accentRgb, 4, false);
       lights(3, 31.6, 34.4);
+      return;
+    }
+    if (th.gantry === 'gate') {
+      // Hot Pot's dragon gate (a paifang): red-lacquer pillars on stone bases, a beam with the start
+      // lights and a gold edge, the sign board over it, an upper beam, and a dark tiled roof over
+      // the lot with its eaves swept up at the ends and a gold ridge; red lanterns hung under the
+      // beam, glowing.
+      const red = th.post;
+      const tile = [0.16, 0.09, 0.09];
+      const gold = [0.96, 0.72, 0.24];
+      for (const side of [-1, 1]) {
+        const [x, y] = P(span * side, 0);
+        m.box(x, y, a, 3.4, 3.4, 0, 3, STONE);
+        m.box(x, y, a, 2.2, 2.2, 3, 46, red);
+        m.box(x, y, a, 2.6, 2.6, 28, 30, gold);
+      }
+      m.box(sh.xs[i], sh.ys[i], a, 2.2, span + 3, 30, 35, red);
+      const [sx, sy] = back(2.4);
+      m.box(sx, sy, a, 0.3, span + 2, 34.2, 34.8, gold, 4, false);
+      m.box(sh.xs[i], sh.ys[i], a, 1, 7, 35, 41, gold);
+      m.box(sh.xs[i], sh.ys[i], a, 1.2, 5.6, 35.8, 40.2, red);
+      m.box(sh.xs[i], sh.ys[i], a, 2.6, span + 5, 41, 44, red);
+      m.box(sh.xs[i], sh.ys[i], a, 5.4, span + 9, 44, 46, tile);
+      m.box(sh.xs[i], sh.ys[i], a, 3.2, span + 6, 46, 48.5, tile);
+      m.box(sh.xs[i], sh.ys[i], a, 0.7, span + 6, 48.5, 49.6, gold);
+      for (const side of [-1, 1]) {
+        const [x, y] = P((span + 10) * side, 0);
+        m.box(x, y, a, 5.4, 2, 45, 48.4, tile);
+        m.box(x, y, a, 1, 1.4, 48.4, 51, gold);
+        const [lx, ly] = P(span * 0.5 * side, 0);
+        m.box(lx, ly, a, 0.15, 0.15, 25, 30, [0.1, 0.06, 0.05], 0, false);
+        m.cyl(lx, ly, 21.5, 23.5, 1.2, 2.2, [0.95, 0.2, 0.12], 8, 4);
+        m.cyl(lx, ly, 23.5, 25.5, 2.2, 1.2, [0.95, 0.2, 0.12], 8, 4);
+      }
+      lights(3.2, 30.6, 33.8);
       return;
     }
     if (th.gantry === 'balloons') {

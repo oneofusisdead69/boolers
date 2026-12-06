@@ -25,7 +25,7 @@ const KINDS = {
   barrier: ['tyres', 'fence', 'rail', 'rope', 'wall', 'hedge', 'neon', 'candy', 'bunting', 'none'],
   stack: ['tyres', 'graves', 'drums', 'barrels', 'hay', 'presents', 'speakers', 'stools', 'chips', 'rocks', 'topiary', 'none'],
   tree: ['pine', 'dead', 'round', 'autumn', 'cypress', 'palm', 'cactus', 'lamp', 'rock', 'none'],
-  gantry: ['gantry', 'arch', 'neon', 'torch', 'balloons'],
+  gantry: ['gantry', 'arch', 'neon', 'torch', 'balloons', 'gate'],
 };
 const hex = /^#[0-9a-f]{6}$/i;
 const rgb = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => x >= 0 && x <= 1);
@@ -78,4 +78,12 @@ test('every venue has a race of its own, and every look a room can be in comes o
   assert.deepStrictEqual([bd.ground, bd.verge, bd.barrier, bd.stack, bd.gantry, bd.along.kind], ['meadow', 'confetti', 'bunting', 'presents', 'balloons', 'balloons']);
   assert.ok(bd.gifts.every((c) => hex.test(c)));
   assert.strictEqual(wxOf({ look: 'birthday', style: 'birthday', game: { weather: 'confetti' } }).fall, 'confetti');
+  // And Hot Pot's a street circuit through the night market: brick streets, strings of red
+  // lanterns, red lanterns along the fence, food stalls and neon out in the side streets, a dragon
+  // gate over the start; its rain comes at night, the lamps lit and the street wet.
+  const hp = themeOf({ look: 'hotpot', style: 'hotpot', game: { weather: 'night' } });
+  assert.deepStrictEqual([hp.ground, hp.barrier, hp.gantry, hp.along.kind, hp.sky.skyline], ['brick', 'bunting', 'gate', 'redlantern', 'city']);
+  assert.ok(hp.field.kinds.some(([k]) => k === 'stall') && hp.field.kinds.some(([k]) => k === 'neonbowl'));
+  const hpRain = wxOf({ look: 'hotpot', style: 'hotpot', game: { weather: 'rain' } });
+  assert.ok(hpRain.lamps && hpRain.wet && hpRain.fall === 'rain' && hpRain.light.every((x) => x < 0.6));
 });

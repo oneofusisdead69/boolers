@@ -68,3 +68,18 @@ test('random: a year-round venue (never classic or seasonal), never the one you 
     assert.notStrictEqual(next, at);
   }
 });
+
+test('Hot Pot: an everyday venue (in Random, with the regular ones), its look small enough for a phone', () => {
+  const { STYLES, PICKABLE, RANDOM_FROM, pickRandom } = ROOM_STYLES;
+  const st = STYLES.hotpot;
+  assert.ok(st && !st.seasonal && !st.mood && st.label === 'Hot Pot' && st.emoji === '🍲' && st.font && st.drink);
+  assert.ok(PICKABLE.includes('hotpot') && RANDOM_FROM.includes('hotpot'));
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) seen.add(pickRandom('dive'));
+  assert.ok(seen.has('hotpot'), 'Random lands on it');
+  const art = ROOM_ART.ART.hotpot;
+  assert.ok(art.scrim && art.felt && art.rim);
+  // Its stylesheet (the art and all) stays about as small as the other drawn rooms'.
+  const gz = require('zlib').gzipSync(ROOM_STYLES.css('hotpot')).length;
+  assert.ok(gz < 9.5 * 1024, `${gz} bytes gzipped`);
+});

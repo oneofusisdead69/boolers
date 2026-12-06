@@ -375,6 +375,7 @@ test('weather: picked for each race, fitted to the room, and bots finish in ever
   assert.ok(![...many({ style: 'dive' })].includes('leaves'), 'the leaves are Thanksgiving\'s');
   assert.deepStrictEqual([...many({ style: 'birthday' })].sort(), ['clear', 'confetti', 'night'], 'a party');
   assert.ok(![...many({ style: 'dive' })].includes('confetti'), 'the confetti is the birthday\'s');
+  assert.deepStrictEqual([...many({ style: 'hotpot' })].sort(), ['night', 'rain'], 'the night market');
   t.cleanup();
   for (const weather of Object.keys(game.WEATHERS)) {
     const t2 = setup(game, 3, { track: 'pretzel', laps: 2 });
@@ -416,6 +417,22 @@ test('Birthday: a race at the party, told the party way, and the bots finish in 
   assert.ok(t.room.feed.some((f) => /^🎂 .* wins race 1, and gets the first slice of cake!$/.test(f.text)), 'a party win');
   t.act(0, 'nextRace');
   assert.ok(['confetti', 'night', 'clear'].includes(g.weather));
+  t.cleanup();
+});
+
+test('Hot Pot: a race through the night market, told its way, and the bots finish', () => {
+  const t = setup(game, 3, { track: 'hairpin', laps: 2 });
+  t.room.style = 'hotpot';
+  t.room.game.weather = 'night';
+  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  assert.ok(t.room.feed.some((f) => f.text.startsWith('🏮 Race 1 is off') && f.text.endsWith('through the night market!')), 'a night-market start');
+  for (const p of t.room.players) p.bot = 'npc';
+  runRace(t);
+  const g = t.room.game;
+  for (const r of g.result) assert.ok(r.time != null, `${r.id} finished`);
+  assert.ok(t.room.feed.some((f) => /^🥢 .* wins race 1, and gets the first dip in the pot!$/.test(f.text)), 'a night-market win');
+  t.act(0, 'nextRace');
+  assert.ok(['night', 'rain'].includes(g.weather));
   t.cleanup();
 });
 
