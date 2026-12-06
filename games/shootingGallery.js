@@ -84,6 +84,11 @@ const KINDS = {
   gift: { r: 0.068, pts: 15 },
   pinata: { r: 0.081, pts: 20 },
   partyHat: { r: 0.054, pts: 15 },
+  dumpling: { r: 0.061, pts: 15 },
+  fishball: { r: 0.047, pts: 20 },
+  bokchoy: { r: 0.061, pts: 10 },
+  chili: { r: 0.054, pts: 15 },
+  redLantern: { r: 0.068, pts: 20 },
 };
 
 // Each venue's gallery: what rides the rails, sits on the shelf, flies across, spins up top, the
@@ -119,6 +124,10 @@ const SETS = {
   // presents on the shelf, balloons someone's let go of floating up (`rise`), a piñata spinning
   // up top. Don't shoot the fellow in the party hat.
   birthday: { rail: ['balloon', 'gift', 'pinata'], shelf: ['partyHat', 'gift', 'partyHat'], fly: ['balloon'], spin: ['pinata'], gold: 'star', bad: 'bystander', rise: true },
+  // The hot pot night market: dumplings, bok choy and chili peppers on the rails, fish balls and
+  // dumplings on the shelf, fish balls flicked up out of the pot like clays, a red lantern spinning
+  // up top. Don't shoot the waiter.
+  hotpot: { rail: ['dumpling', 'bokchoy', 'chili'], shelf: ['fishball', 'dumpling', 'fishball'], fly: ['fishball'], spin: ['redLantern'], gold: 'star', bad: 'bystander' },
   stpatricks: { rail: ['tankard', 'duckCut'], shelf: ['tankard', 'bottle'], fly: ['crow'], spin: ['bullseye'], gold: 'star', bad: 'bystander' },
   // The easter egg (EGGS in lib/roomStyles.js: 'stpatricks:shootingGallery'): a reedy pond at
   // dawn. Ducks swim across the water and flap up out of the reeds; a rare golden one; leave the
@@ -139,7 +148,7 @@ const GUNS = {
   diner: 'ketchup', tiki: 'blowpipe', speakeasy: 'drumRepeater', casino: 'derringer', saloon: 'sixShooter', pirate: 'flintlock',
   beerhall: 'corkPopper', space: 'rayGun', lighthouse: 'flarePistol', vineyard: 'overUnder', frat: 'foamBlaster', garage: 'nailGun',
   chateau: 'duelPistol', christmas: 'candyPopgun', halloween: 'pumpkinBlaster', thanksgiving: 'cranberryBuss', birthday: 'confettiCannon',
-  stpatricks: 'stalkingRifle',
+  hotpot: 'chopstickBow', stpatricks: 'stalkingRifle',
   duckPond: 'sideBySide',
 };
 // How each fires (the same for everyone in a venue, so it's fair; across venues roughly even):
@@ -170,6 +179,7 @@ const GUN_STATS = {
   pumpkinBlaster: { rate: 500, mag: 3, reload: 1300, spread: 0.025 },
   cranberryBuss: { rate: 400, mag: 2, reload: 1100, spread: 0.03 },
   confettiCannon: { rate: 350, mag: 4, reload: 1100, spread: 0.02 },
+  chopstickBow: { rate: 380, mag: 3, reload: 1100, spread: 0.012 },
   stalkingRifle: { rate: 600, mag: 4, reload: 1300, spread: 0.004 },
   sideBySide: { rate: 300, mag: 2, reload: 1300, spread: 0.03 },
 };

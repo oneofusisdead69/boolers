@@ -769,6 +769,47 @@
 .sc-oneeighty.bd b { font-family: "Chewy", system-ui, sans-serif; font-weight: 400; color: #fff; text-shadow: 0 4px 0 #c8327e, 0 0 26px rgba(62, 224, 198, 0.8); }
 .sc-oneeighty.bd b.bd-sing { font-size: clamp(32px, 3.8vw, 58px); color: #ffe27a; text-shadow: 0 3px 0 #6a1a5a, 0 0 22px rgba(255, 95, 174, 0.8); }
 .sc-oneeighty.bd small { color: #fff6fb; }
+/* Hot Pot (scenery.js: "Hot Pot"): the lanterns swaying and glowing, the neon flickering, the pot
+   bubbling and steaming, the diners (a beer up; chopsticks dipping), the tower of beef wobbling,
+   the noodle dance, the fanning, the glasses steaming up, the pot boiling over. */
+.hp-lantern { transform-origin: 50% 0; animation: hp-sway 5s ease-in-out infinite alternate; }
+.hp-lantern svg { display: block; }
+@keyframes hp-sway { from { transform: rotate(-2.6deg); } to { transform: rotate(2.6deg); } }
+.hp-tassel { transform-box: fill-box; transform-origin: 50% 0; animation: hp-sway 1.8s ease-in-out infinite alternate-reverse; }
+.hl-lamp.hp-glow { background: radial-gradient(circle, rgba(255, 140, 70, 0.4), transparent 65%); animation-duration: 2.8s; }
+.hp-neon { width: calc(110px * var(--s)); height: calc(110px * var(--s)); margin: calc(-55px * var(--s)) 0 0 calc(-55px * var(--s)); border-radius: 50%; background: radial-gradient(circle, var(--c), transparent 62%); opacity: 0.22; mix-blend-mode: screen; animation: hp-neon 6s steps(1) infinite; }
+@keyframes hp-neon { 0%, 61%, 66%, 70%, 100% { opacity: 0.22; } 62%, 68% { opacity: 0.05; } 64% { opacity: 0.32; } }
+.hp-diner { transition: opacity 0.8s; }
+.hp-diner.away { opacity: 0; }
+.hp-raise { animation: tg-raise 12s ease-in-out infinite; }
+.hp-diner.toasting .hp-raise { animation: tg-toast 2.6s ease-in-out; }
+.hp-dip { animation: hp-dip 4.4s ease-in-out infinite; }
+@keyframes hp-dip { 0%, 30%, 100% { transform: rotate(0); } 42%, 58% { transform: rotate(-34deg); } 70% { transform: rotate(4deg); } }
+.hp-potglow { border-radius: 50%; background: radial-gradient(ellipse, rgba(255, 120, 40, 0.22), transparent 65%); animation: sc-fireflicker 2.4s ease-in-out infinite alternate; }
+.hp-bub { width: calc(9px * var(--s)); height: calc(9px * var(--s)); margin: calc(-4.5px * var(--s)) 0 0 calc(-4.5px * var(--s)); border-radius: 50%; opacity: 0; animation: hp-bub 1.6s ease-out infinite; }
+.hp-bub.red { background: radial-gradient(circle at 35% 35%, #ffc890, #e8401a 55%, #9a1408); }
+.hp-bub.clear { background: radial-gradient(circle at 35% 35%, #fffbe8, #f0dca0 55%, #c8a860); }
+@keyframes hp-bub { 0% { opacity: 0; transform: scale(0.2); } 30% { opacity: 0.95; } 80% { opacity: 0.95; transform: scale(1); } 90% { opacity: 0; transform: scale(1.35); } 100% { opacity: 0; } }
+.hp-steam i { background: radial-gradient(ellipse, rgba(255, 246, 236, 0.5), transparent 68%); animation-duration: 3.6s; }
+.hp-puff { width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 248, 240, 0.55), transparent 66%); animation-name: sc-drift, sc-fade-out !important; animation-timing-function: ease-out, ease-in !important; }
+.hp-puff.big { width: 120px; height: 120px; margin: -60px 0 0 -60px; }
+.hp-foam { border-radius: 50%; background: radial-gradient(ellipse at 50% 60%, #ff8a3a, #d8301a 45%, rgba(196, 28, 12, 0.9) 60%, transparent 72%); transform-origin: 50% 80%; animation: hp-foam 5.2s ease-in-out forwards; }
+.hp-foam i { position: absolute; left: 18%; right: 30%; top: 55%; height: 60%; background: repeating-linear-gradient(90deg, #c41c0c 0 6px, transparent 6px 22px); border-radius: 0 0 6px 6px; opacity: 0.85; transform-origin: 50% 0; animation: hp-drip 5.2s ease-in forwards; }
+@keyframes hp-foam { 0% { transform: scale(0.2, 0.1); opacity: 0; } 20% { opacity: 1; } 35%, 70% { transform: scale(1, 1); opacity: 1; } 100% { transform: scale(0.6, 0.3); opacity: 0; } }
+@keyframes hp-drip { 0%, 30% { transform: scaleY(0); } 60% { transform: scaleY(1); } 100% { transform: scaleY(1.2); opacity: 0; } }
+.hp-wobble { transform-box: fill-box; transform-origin: 50% 100%; animation: hp-wobble 0.7s ease-in-out infinite alternate; }
+@keyframes hp-wobble { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
+.hp-noodle { animation: hp-rope 0.9s ease-in-out infinite alternate; }
+.hp-noodle.b { animation-delay: -0.45s; opacity: 0.85; }
+@keyframes hp-rope { from { transform: scaleY(1); } to { transform: scaleY(-1.5); } }
+.hp-fan { animation: hp-fan 0.14s ease-in-out infinite alternate; }
+@keyframes hp-fan { from { transform: rotate(-6deg); } to { transform: rotate(8deg); } }
+.hp-heat { animation: hp-heat 0.5s ease-in-out infinite alternate; }
+@keyframes hp-heat { from { opacity: 0.3; transform: translate(0, 0); } to { opacity: 1; transform: translate(1.5px, -1px); } }
+.hp-fog { opacity: 0; animation: hp-fog 5s ease-in 1.4s forwards; }
+@keyframes hp-fog { 30%, 75% { opacity: 0.95; } 100% { opacity: 0.4; } }
+.sc-oneeighty.hp b { font-family: "ZCOOL QingKe HuangYou", system-ui, sans-serif; font-weight: 400; color: #ffe3a0; text-shadow: 0 3px 0 #7a1408, 0 0 24px rgba(255, 106, 42, 0.85); }
+.sc-oneeighty.hp small { color: #fff1dc; }
 /* Halloween, more (scenery.js: "Halloween, more"). Always: wisps, the crypt's light, the
    jack-o'-lanterns' faces, ground mist, stars. */
 .hw-wisp { animation-name: sc-fly; }
