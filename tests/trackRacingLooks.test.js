@@ -25,7 +25,7 @@ const KINDS = {
   barrier: ['tyres', 'fence', 'rail', 'rope', 'wall', 'hedge', 'neon', 'candy', 'bunting', 'none'],
   stack: ['tyres', 'graves', 'drums', 'barrels', 'hay', 'presents', 'speakers', 'stools', 'chips', 'rocks', 'topiary', 'none'],
   tree: ['pine', 'dead', 'round', 'autumn', 'cypress', 'palm', 'cactus', 'lamp', 'rock', 'none'],
-  gantry: ['gantry', 'arch', 'neon', 'torch', 'balloons', 'gate'],
+  gantry: ['gantry', 'arch', 'neon', 'torch', 'balloons', 'gate', 'candy'],
 };
 const hex = /^#[0-9a-f]{6}$/i;
 const rgb = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => x >= 0 && x <= 1);
@@ -72,6 +72,15 @@ test('every venue has a race of its own, and every look a room can be in comes o
   const tg = themeOf({ look: 'thanksgiving', style: 'thanksgiving', game: { weather: 'leaves' } });
   assert.deepStrictEqual([tg.ground, tg.verge, tg.barrier, tg.stack, tg.tree, tg.sky.skyline], ['stubble', 'fallen', 'rail', 'hay', 'autumn', 'farm']);
   assert.strictEqual(wxOf({ look: 'thanksgiving', style: 'thanksgiving', game: { weather: 'leaves' } }).fall, 'leaves');
+  // And Christmas is a winter wonderland: snow, candy canes for barriers and along the fence, presents
+  // on the bends, snowy pines, gingerbread houses, snowmen, igloos, sleds and lit trees out in the
+  // snow (one big one in the middle), a candy-cane arch over the start, a village under the peaks;
+  // it always snows.
+  const xm = themeOf({ look: 'christmas', style: 'christmas', game: { weather: 'snow' } });
+  assert.deepStrictEqual([xm.ground, xm.barrier, xm.stack, xm.tree, xm.gantry, xm.along.kind, xm.middle[0], xm.sky.skyline], ['snow', 'candy', 'presents', 'pine', 'candy', 'candycane', 'xtree', 'peaks']);
+  assert.ok(xm.sky.village);
+  for (const k of ['gingerbread', 'snowman', 'igloo', 'sled', 'xtree']) assert.ok(xm.field.kinds.some(([kind]) => kind === k), k);
+  assert.strictEqual(wxOf({ look: 'christmas', style: 'christmas', game: { weather: 'snow' } }).fall, 'snow');
   // And a birthday's a garden party: the lawn, confetti on the verges, bunting, presents in party
   // colours, a balloon arch over the start, balloons along the fence; confetti coming down.
   const bd = themeOf({ look: 'birthday', style: 'birthday', game: { weather: 'confetti' } });

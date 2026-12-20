@@ -316,6 +316,8 @@ const SPOOKY_WEATHER = {
 // Thanksgiving races out on the farm (the screens dress it: public/games/trackRacing.js), and the
 // feed says so.
 const harvest = (room) => room.style === 'thanksgiving';
+// Christmas races through the winter wonderland, and the feed says so.
+const festive = (room) => room.style === 'christmas';
 // And a birthday's races are a party (balloon arches, presents, confetti), and the feed says so.
 const party = (room) => room.style === 'birthday';
 // Hot Pot races through the night market (lanterns, food stalls, a dragon gate), and the feed says so.
@@ -416,7 +418,7 @@ function countdown(room, ctx) {
   g.phase = 'race';
   g.clock = Date.now() + TICK_MS; // when the first step is due (see tick)
   const off = `Race ${g.race} is off: ${g.laps} laps of ${trackOf(g.trackId).name}`;
-  ctx.log(room, g.rainbow ? `🌈 ${off}. Mind the edge!` : spooky(room) ? `👻 BOO! ${off}, if you dare!` : harvest(room) ? `🦃 ${off}! Gobble gobble!` : party(room) ? `🎈 ${off}! Party on!` : market(room) ? `🏮 ${off}, through the night market!` : `🏁 ${off}!`);
+  ctx.log(room, g.rainbow ? `🌈 ${off}. Mind the edge!` : spooky(room) ? `👻 BOO! ${off}, if you dare!` : harvest(room) ? `🦃 ${off}! Gobble gobble!` : festive(room) ? `🎄 ${off}! Ho ho ho!` : party(room) ? `🎈 ${off}! Party on!` : market(room) ? `🏮 ${off}, through the night market!` : `🏁 ${off}!`);
   ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
 }
 
@@ -744,7 +746,7 @@ function finish(room, ctx) {
   g.lastOrder = order;
   const winner = order[0];
   g.wins[winner] = (g.wins[winner] || 0) + 1;
-  ctx.log(room, spooky(room) ? `🎃 ${ctx.name(room, winner)} wins race ${g.race}, and escapes the graveyard alive!` : harvest(room) ? `🥧 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of pie!` : party(room) ? `🎂 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of cake!` : market(room) ? `🥢 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first dip in the pot!` : `🏆 ${ctx.name(room, winner)} wins race ${g.race}!`);
+  ctx.log(room, spooky(room) ? `🎃 ${ctx.name(room, winner)} wins race ${g.race}, and escapes the graveyard alive!` : harvest(room) ? `🥧 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of pie!` : festive(room) ? `🎁 ${ctx.name(room, winner)} wins race ${g.race}, and gets first pick of the presents!` : party(room) ? `🎂 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first slice of cake!` : market(room) ? `🥢 ${ctx.name(room, winner)} wins race ${g.race}, and gets the first dip in the pot!` : `🏆 ${ctx.name(room, winner)} wins race ${g.race}!`);
   ctx.highlight(room, 'trackWin', winner, g.wins[winner], `🏎️ ${ctx.name(room, winner)} won ${g.wins[winner]} race${g.wins[winner] === 1 ? '' : 's'} at Track Racing`);
   if (fastest) ctx.log(room, `⏱️ Fastest lap: ${ctx.name(room, fastest)} (${carOf(g, fastest).best.toFixed(1)}s), +${FASTEST_LAP}`);
   // The last race of the championship: the champion is whoever has the most points.
