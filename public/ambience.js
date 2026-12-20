@@ -607,6 +607,57 @@
     ];
   }
 
+  // Christmas: an arrangement of our own of three old carols (all long in the public domain), in
+  // G, by the fire: Deck the Halls, the chorus of Jingle Bells and We Wish You a Merry Christmas
+  // (in three, as it goes), round and round. A celesta has the tune the first time round and
+  // soft strings the next, over a piano's chords, a plucked bass and sleigh bells shaken on the
+  // beat; the fire crackles under it all, and the sleigh goes over now and then. In party mode
+  // quicker, over the full beat. Each note: [midi or null, eighths, the chord from here on].
+  const XC = { G: [43, 55, 59, 62], C: [48, 55, 60, 64], D: [50, 54, 57, 62], Am: [45, 57, 60, 64], A: [45, 57, 61, 64], Em: [40, 55, 59, 64] };
+  const DECK = [[74, 3, 'G'], [72, 1], [71, 2], [69, 2], [67, 2, 'G'], [69, 2, 'D'], [71, 2, 'G'], [67, 2], [69, 1, 'D'], [71, 1], [72, 1], [69, 1], [71, 3, 'G'], [69, 1], [67, 2, 'C'], [66, 2, 'D'], [67, 4, 'G']];
+  const JINGLE = [[71, 1, 'G'], [71, 1], [71, 2], [71, 1], [71, 1], [71, 2], [71, 1, 'G'], [74, 1], [67, 1], [69, 1], [71, 4]];
+  const CAROLS = [
+    ...DECK, ...DECK, [null, 4, 'G'],
+    ...JINGLE, [72, 1, 'C'], [72, 1], [72, 1], [72, 1], [72, 1, 'G'], [71, 1], [71, 1], [71, 1], [71, 1, 'Am'], [69, 1], [69, 1], [71, 1], [69, 2, 'D'], [74, 2],
+    ...JINGLE, [72, 1, 'C'], [72, 1], [72, 1], [72, 1], [72, 1, 'G'], [71, 1], [71, 1], [71, 1], [74, 1, 'D'], [74, 1], [72, 1], [69, 1], [67, 4, 'G'], [null, 4],
+    [62, 2, 'G'], [67, 2, 'C'], [67, 1], [69, 1], [67, 1], [66, 1], [64, 2, 'Am'], [64, 2], [64, 2], [69, 2, 'A'], [69, 1], [71, 1], [69, 1], [67, 1], [66, 2, 'D'], [62, 2], [62, 2],
+    [71, 2, 'Em'], [71, 1], [72, 1], [71, 1], [69, 1], [67, 2, 'C'], [64, 2], [62, 1], [62, 1], [64, 2, 'D'], [69, 2], [66, 2], [67, 6, 'G'], [null, 6],
+  ];
+  // Sleigh bells, shaken once: a cluster of little high jingles.
+  function jingle(out, t, gain) {
+    for (let k = 0; k < 4; k++) note(out, t + k * 0.012 + Math.random() * 0.01, { freq: 2600 + Math.random() * 1600, len: 0.09, gain: gain * (0.6 + Math.random() * 0.4), type: 'sine', attack: 0.002 });
+    hit(out, t, { freq: 7000, gain: gain * 1.4, len: 0.08, attack: 0.002 });
+  }
+  function carols(out) {
+    const bpm = party ? 132 : 96;
+    const eighth = 60 / bpm / 2;
+    let step = 0;
+    let at = 0;
+    let pass = 0;
+    let chord = XC.G;
+    let since = 0; // eighths since the chord came in
+    return [
+      background(out, 'bed-fire-1', { gain: party ? 0.12 : 0.26 }),
+      sequencer(bpm * 2, (t, n) => {
+        if (at === 0) {
+          const [m, len, ch] = CAROLS[step];
+          if (ch) { chord = XC[ch]; since = 0; chord.slice(1).forEach((c, j) => VOICES.piano(out, t + j * 0.025, hz(c), eighth * 3, 0.014)); }
+          if (m) (pass % 2 ? fiddle(out, t, hz(m), len * eighth, 0.026) : glock(out, t, hz(m + 12), len * eighth, 0.04));
+          at = len;
+          step = (step + 1) % CAROLS.length;
+          if (step === 0) pass += 1;
+        }
+        // The bass, plucked on the chord and every half bar after; the bells on the beat.
+        if (since % 4 === 0) note(out, t, { freq: hz(since % 8 === 4 ? chord[0] + 7 : chord[0]), len: eighth * 3, gain: 0.05, type: 'triangle', attack: 0.006 });
+        if (n % 2 === 0) jingle(out, t, party ? 0.008 : 0.005);
+        if (party) beat(out, t, n, 8, eighth, null, 0.03);
+        since += 1;
+        at -= 1;
+      }, { own: true }),
+      now(40, (t) => CUES.sleighbells(out, t)),
+    ];
+  }
+
   // A birthday party: a bouncy pop tune of our own, in C. A bright synth has the tune (a
   // glockenspiel doubling it every other time round) over off-beat chord stabs, a bass bouncing on
   // the beat and a light kick, clap and shaker; in party mode quicker, over the full beat. Balloons
@@ -999,17 +1050,9 @@
         tune(out, { bpm: 48, notes: SONGS.shenandoah, voice: VOICES.organ, gain: 0.02 }),
       ];
     },
-    christmas(out) {
-      // The fire, a music box, and sleigh bells now and then.
-      const scale = [72, 74, 76, 79, 81, 84];
-      return [
-        background(out, 'bed-fire-1', { gain: 0.3 }),
-        sequencer(100, (t, n) => {
-          if (n % 32 < 4) for (let k = 0; k < 2; k++) note(out, t + k * 0.15, { freq: 2637 + Math.random() * 300, len: 0.15, gain: 0.012, type: 'sine' });
-          if (n % 2 === 0 && Math.random() < 0.7) note(out, t, { freq: hz(pick(scale)), len: 1.2, gain: 0.04, type: 'sine' });
-        }),
-      ];
-    },
+    // Christmas: the fire crackling, and the carols (in party mode quicker, over a beat), sleigh
+    // bells going over now and then.
+    christmas: (out) => carols(out),
     halloween(out) {
       // Crickets in the dark, the organ, an owl, a door creaking. Thunder, the wolf and the
       // horseman's hooves come with what's on screen (cue(), from public/scenery.js).
@@ -1580,6 +1623,52 @@
       f.Q.value = 2.5;
       f.connect(out);
       for (const [at, f0] of [[0, 430], [0.28, 400], [0.7, 450]]) note(f, t + at, { freq: f0, to: f0 * 0.88, len: 0.17, gain: 0.05, type: 'sawtooth', attack: 0.02 });
+    },
+    // Santa's laugh: three low "ho"s, a voice-ish buzz through a vowel.
+    hoho(out, t) {
+      for (const [at, f0] of [[0, 150], [0.36, 140], [0.72, 128]]) {
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 520;
+        f.Q.value = 2;
+        f.connect(out);
+        note(f, t + at, { freq: f0, to: f0 * 0.82, len: 0.28, gain: 0.16, type: 'sawtooth', attack: 0.03 });
+        note(out, t + at, { freq: f0, to: f0 * 0.82, len: 0.26, gain: 0.03, type: 'sine', attack: 0.03 });
+      }
+    },
+    // A few bells jingling (a collar, the antlers' bells, the cat in the tree).
+    jingle(out, t) {
+      for (let k = 0; k < 8; k++) jingle(out, t + k * 0.09 + Math.random() * 0.03, 0.012);
+    },
+    // Carollers: Deck the Halls' first line, sung (three voices in thirds, a soft "ah").
+    carol(out, t) {
+      const e = 0.26;
+      let at = 0;
+      for (const [m, len] of DECK.slice(0, 8)) {
+        for (const [d, g] of [[0, 0.02], [-4, 0.014], [-9, 0.012]]) {
+          const f = ac.createBiquadFilter();
+          f.type = 'bandpass';
+          f.frequency.value = 800;
+          f.Q.value = 1.2;
+          f.connect(out);
+          note(f, t + at, { freq: hz(m + d), len: len * e + 0.08, gain: g * 2, type: 'sawtooth', attack: 0.06 });
+        }
+        at += len * e;
+      }
+    },
+    // A cracker pulled: a crack and a snap of paper.
+    cracker(out, t) {
+      hit(out, t, { freq: 1800, gain: 0.34, len: 0.08, attack: 0.001 });
+      hit(out, t + 0.01, { type: 'bandpass', freq: 600, q: 1.2, gain: 0.16, len: 0.1, attack: 0.001 });
+      hit(out, t + 0.06, { freq: 4000, gain: 0.06, len: 0.2, attack: 0.002 });
+    },
+    // Biting a cookie: a short crunch.
+    crunch(out, t) {
+      for (let k = 0; k < 5; k++) hit(out, t + k * 0.035 + Math.random() * 0.02, { type: 'bandpass', freq: 2200 + Math.random() * 1500, q: 1.5, gain: 0.06, len: 0.04, attack: 0.001 });
+    },
+    // A child's giggle outside (whoever threw the snowball).
+    giggle(out, t) {
+      for (let k = 0; k < 5; k++) note(out, t + k * 0.11, { freq: 900 - k * 30, to: 760 - k * 30, len: 0.08, gain: 0.02, type: 'triangle', attack: 0.01 });
     },
     // A dog: two quick barks.
     woof(out, t) {
