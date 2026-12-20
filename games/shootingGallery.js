@@ -51,6 +51,8 @@ const KINDS = {
   bauble: { r: 0.054, pts: 10 },
   present: { r: 0.068, pts: 10 },
   snowman: { r: 0.081, pts: 15 },
+  gingerman: { r: 0.068, pts: 15 },
+  reindeer: { r: 0.081, pts: 20 },
   sign: { r: 0.081, pts: 20 },
   coconut: { r: 0.054, pts: 10 },
   tikiMask: { r: 0.074, pts: 15 },
@@ -115,7 +117,9 @@ const SETS = {
   frat: { rail: ['cup', 'can'], shelf: ['cup', 'can', 'cup'], fly: ['cup'], spin: ['bullseye'], gold: 'star', bad: 'bystander' },
   garage: { rail: ['hubcap', 'oilcan'], shelf: ['oilcan', 'can'], fly: ['clay'], spin: ['hubcap'], gold: 'star', bad: 'bystander' },
   chateau: { rail: ['champagne', 'grapes'], shelf: ['champagne', 'bottle'], fly: ['clay'], spin: ['bullseye'], gold: 'star', bad: 'bystander' },
-  christmas: { rail: ['present', 'snowman'], shelf: ['bauble', 'present', 'bauble'], fly: ['bauble'], spin: ['bauble'], gold: 'star', bad: 'bystander' },
+  // The Christmas market: reindeer cut-outs, gingerbread men and presents on the rails, baubles and
+  // a snowman on the shelf, baubles tossed up like clays and spinning up top. Don't shoot the elf.
+  christmas: { rail: ['reindeer', 'gingerman', 'present'], shelf: ['bauble', 'snowman', 'bauble'], fly: ['bauble'], spin: ['bauble'], gold: 'star', bad: 'bystander' },
   halloween: { rail: ['pumpkin', 'ghost'], shelf: ['pumpkin', 'bottle'], fly: ['bat', 'bat', 'ghost'], spin: ['pumpkin'], gold: 'star', bad: 'cat' },
   // The harvest fair: cartoon turkeys and corn on the rails, pies and gourds on the shelf, pies
   // flung up like clays. Don't shoot the fellow in the buckled hat.
