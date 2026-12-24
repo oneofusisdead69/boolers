@@ -404,6 +404,22 @@ test('Thanksgiving: a race on the farm, told the harvest way, and the bots finis
   t.cleanup();
 });
 
+test('Christmas: a race through the winter wonderland, told the festive way, and the bots finish in the snow', () => {
+  const t = setup(game, 3, { track: 'hairpin', laps: 2 });
+  t.room.style = 'christmas';
+  t.room.game.weather = 'snow';
+  startRace(t, [['p0', 1], ['p1', 1], ['p2', 1]]);
+  assert.ok(t.room.feed.some((f) => f.text.startsWith('🎄 Race 1 is off') && f.text.endsWith('Ho ho ho!')), 'a festive start');
+  for (const p of t.room.players) p.bot = 'npc';
+  runRace(t);
+  const g = t.room.game;
+  for (const r of g.result) assert.ok(r.time != null, `${r.id} finished`);
+  assert.ok(t.room.feed.some((f) => /^🎁 .* wins race 1, and gets first pick of the presents!$/.test(f.text)), 'a festive win');
+  t.act(0, 'nextRace');
+  assert.strictEqual(g.weather, 'snow');
+  t.cleanup();
+});
+
 test('Birthday: a race at the party, told the party way, and the bots finish in the confetti', () => {
   const t = setup(game, 3, { track: 'hairpin', laps: 2 });
   t.room.style = 'birthday';

@@ -1845,26 +1845,94 @@
   SCENES.stpatricksRain = hlScene('rain');
   SCENES.stpatricksFog = hlScene('fog');
 
-  // Christmas (see christmasEve() in lib/roomArt.js), on top of the snow and Santa's sleigh
-  // above. Always: the fairy lights and the tree twinkling, the star glowing, the fire. Now and
-  // then: the toy train goes round with presents aboard, Santa pops out from behind the tree with
-  // his sack, Rudolph trots through (nose blinking), a gingerbread man legs it, the cat knocks a
-  // bauble off the tree, an elf peeks out of the presents, a snowman, a present that won't keep
-  // still. Any game: finishing a drink gets a Ho ho ho!, sips a cocoa slid over, a win the sleigh.
-  // (All the kit's: Santa with his sack over his shoulder, waving; Rudolph; a gingerbread man in
-  // the kit's proportions; an elf; a snowman.)
+  // ---------- Christmas ----------
+  // The front room on Christmas Eve (see christmasEve() in lib/roomArt.js), on top of the snow and
+  // Santa's sleigh above. Always: the fire crackling (its flames dancing, embers going up), the
+  // tree's lights and the fairy lights twinkling, the candles flickering, the star glowing, the
+  // snow coming down outside the window, two guests (silhouettes: one in a Santa hat by the tree,
+  // raising her eggnog now and then; one in a bobble hat by the fire). Now and then: Santa's sleigh
+  // goes over the village, past the moon; carollers come to the window; a present opened (a kitten
+  // in it); the cat climbs the tree and knocks a bauble off; the dog in a reindeer-antler hat; a
+  // kiss under the mistletoe; a cracker pulled (a bang, a paper crown, a terrible joke); someone
+  // sneaks one of Santa's cookies; a snowball hits the window; the toy train goes round; Santa with
+  // his sack; a gingerbread man legs it, the cat after him; an elf peeks out from the presents.
+  // Any game: a sip slides a mug of eggnog over, finishing a drink is "Ho ho ho!", a win is "Merry
+  // Christmas!", the sleigh and a flurry of snow.
+  const xmOn = () => current === 'christmas';
+  // Where things are on the art (XMAS in lib/roomArt.js).
+  const XM = {
+    row: (r) => Array.from({ length: 3 + r }, (_, j) => {
+      const t = (j + 0.5) / (3 + r);
+      const y = 150 + r * 72 + 24 * Math.sin(t * Math.PI);
+      return [Math.round(200 + (2 * t - 1) * (y - 78) * 0.34), Math.round(y)];
+    }),
+    star: [200, 86], glass: [560, 156, 480, 344], fire: [1310, 742], stool: [1552, 760],
+    candles: [[612, 476], [988, 476], [1116, 352], [1504, 352], [1146, 382], [1474, 382], [800, 456]],
+  };
+  // A guest, a silhouette in the kit's way, standing with her feet at (x, feet), h tall in the art.
+  const xmStand = (svg, x, feet, h, cls, life = 0) => hwPut(svg, [x - h / 4, feet - h, h / 2, h], ['blk', ...cls], life, { fontSize: `${hwPx(h).toFixed(1)}px` });
+  const XM_GUEST_L = figure({ hair: 'long', hat: 'santa', build: 'slim', arms: ['down', [60, 70]], holding: 'coupe', propColor: '#f4e6c0', hooks: { armF: 'tg-raise' } });
+  const XM_GUEST_R = figure({ hair: 'short', beard: 'stubble', hat: 'beanie', build: 'broad', flip: true, arms: ['down', [60, 70]], holding: 'stein', propColor: '#f4e6c0', hooks: { armF: 'tg-raise b' } });
+  // (All the kit's: Santa with his sack over his shoulder, waving; a gingerbread man in the kit's
+  // proportions; an elf.)
   const XM_SANTA = figure({ ...SANTA_LOOK, facing: 'front', pose: 'wave', arms: ['sack', 'wave'], holdingBack: 'sack' });
-  const XM_REINDEER = critter('reindeer', { nose: true, collar: true });
   const XM_GINGER = figure({ skin: '#b8743a', top: '#b8743a', topStyle: 'buttons', sleeves: 'none', bottom: '#b8743a', shoes: '#b8743a', hair: 'bald', face: 'grin', blush: true, pose: 'walk' });
   const XM_ELF = figure({ facing: 'front', hat: 'elf', hair: 'short', hairColor: 'auburn', skin: 'pale', blush: true, face: 'grin', top: '#2a8a3a', belt: '#1a1a1a', bottom: '#c0392b', shoes: '#2a8a3a', build: 'slim', pose: 'wave' });
-  const XM_SNOWMAN = critter('snowman');
+  const XM_GINGERCAT = critter('cat', { color: '#e09a50' });
   const XM_TRAIN = `<svg viewBox="0 0 320 90" width="1em" height="0.28em" overflow="visible">
     ${[0, 92].map((x) => `<rect x="${x + 4}" y="50" width="84" height="22" rx="3" fill="${x ? '#1b5a9e' : '#2a6a3a'}"/><rect x="${x + 14}" y="28" width="26" height="24" fill="${x ? '#e8b84a' : '#c0392b'}"/><rect x="${x + 44}" y="36" width="30" height="16" fill="${x ? '#7a3a9a' : '#f4f4f4'}"/><path d="M${x + 27} 28 V52 M${x + 14} 40 H${x + 40}" stroke="#f4f4f4" stroke-width="3"/>
       <g class="sc-tyre"><circle cx="${x + 20}" cy="76" r="9" fill="#1a1a1a"/><path d="M${x + 13} 76 h14" stroke="#888" stroke-width="2"/></g><g class="sc-tyre"><circle cx="${x + 70}" cy="76" r="9" fill="#1a1a1a"/><path d="M${x + 63} 76 h14" stroke="#888" stroke-width="2"/></g><rect x="${x + 88}" y="62" width="8" height="4" fill="#3a3a3a"/>`).join('')}
     <rect x="190" y="36" width="90" height="34" rx="14" fill="#141414"/><rect x="190" y="20" width="40" height="50" fill="#c0392b"/><rect x="186" y="16" width="48" height="8" fill="#1a1a1a"/><rect x="198" y="28" width="22" height="16" fill="#ffd27a"/>
     <rect x="252" y="12" width="14" height="26" fill="#141414"/><path d="M248 10 h22 l-3 6 h-16Z" fill="#1a1a1a"/><circle cx="264" cy="44" r="5" fill="#d4af37"/><path d="M280 52 L300 74 H280Z" fill="#c0392b"/><circle cx="286" cy="40" r="5" fill="#fff8d0"/>
     ${[214, 252].map((x) => `<g class="sc-tyre"><circle cx="${x}" cy="72" r="14" fill="#c0392b"/><circle cx="${x}" cy="72" r="5" fill="#1a1a1a"/><path d="M${x - 12} 72 h24 M${x} 60 v24" stroke="#8a1a14" stroke-width="2"/></g>`).join('')}</svg>`;
-  const xmOn = () => current === 'christmas';
+  // A mug of eggnog: cream, a dusting of nutmeg, a cinnamon stick (a sip slides one over).
+  const XM_NOG = '<svg viewBox="-24 -40 52 44" width="1.18em" height="1em"><path d="M14 -24 q12 0 12 10 q0 10 -12 10" stroke="#c0262e" stroke-width="5" fill="none"/><path d="M-18 -28 H16 L13 0 H-15Z" fill="#c0262e"/><path d="M-18 -28 H16 L15.4 -22 H-17.4Z" fill="#f4f0e8"/><ellipse cx="-1" cy="-28" rx="17" ry="4.6" fill="#f6e6b8"/><circle cx="-6" cy="-28.6" r="1" fill="#a8642a"/><circle cx="3" cy="-27.6" r="0.9" fill="#a8642a"/><path d="M4 -30 L14 -38" stroke="#8a4a1e" stroke-width="3.4" stroke-linecap="round"/><path d="M-14 -18 h4 M-6 -12 h4 M4 -18 h4" stroke="#f4f0e8" stroke-width="2"/></svg>';
+  // A present (in colour), its lid that flies off, and the kitten in a Santa hat inside it.
+  const XM_GIFT = '<svg viewBox="-30 -50 60 52" width="1em" height="0.87em" overflow="visible"><rect x="-24" y="-34" width="48" height="34" fill="#1e6a3a"/><rect x="-5" y="-34" width="10" height="34" fill="#d8b048"/><g class="bd-lid"><rect x="-27" y="-42" width="54" height="10" fill="#1e6a3a"/><rect x="-5" y="-42" width="10" height="10" fill="#d8b048"/><path d="M0 -42 q-14 -14 -18 -4 q4 6 18 4Z M0 -42 q14 -14 18 -4 q-4 6 -18 4Z" fill="#d01e2a"/></g></svg>';
+  const XM_KITTEN = `<span class="xm-kitten">${critter('cat', { color: '#e8b070', size: 0.9 })}<b><svg viewBox="0 0 20 18" width="1em" height="0.9em"><path d="M2 16 Q4 4 12 2 Q18 4 17 12 Q12 8 8 16Z" fill="#d01e2a"/><circle cx="17" cy="13" r="2.6" fill="#fff"/><rect x="0" y="14" width="13" height="4" rx="2" fill="#fff"/></svg></b></span>`;
+  // The dog, in a reindeer-antler hat (a headband with felt antlers and bells).
+  const XM_ANTLERS = '<svg viewBox="0 0 40 30" width="1em" height="0.75em"><path d="M8 28 Q20 20 32 28" stroke="#c0262e" stroke-width="3" fill="none"/><path d="M12 25 Q8 14 4 8 M8 16 L2 14 M6 11 L8 4 M28 25 Q32 14 36 8 M32 16 L38 14 M34 11 L32 4" stroke="#a8743a" stroke-width="3.4" stroke-linecap="round" fill="none"/><circle cx="12" cy="25" r="2.4" fill="#e8c050"/><circle cx="28" cy="25" r="2.4" fill="#e8c050"/></svg>';
+  const XM_DOG = `<span class="xm-dog">${critter('dog', { color: '#c89a5a' })}<b>${XM_ANTLERS}</b></span>`;
+  // A Christmas cracker (in colour): its two halves, pulled apart.
+  const XM_CRACKER = (a, b) => `<svg viewBox="-60 -14 120 28" width="1em" height="0.23em" overflow="visible"><g class="xm-half l"><path d="M-56 -10 L-40 -6 V6 L-56 10Z" fill="${a}"/><rect x="-40" y="-8" width="38" height="16" fill="${a}"/><rect x="-34" y="-8" width="6" height="16" fill="${b}"/><path d="M-56 -10 L-40 -6 V6 L-56 10" stroke="${b}" stroke-width="1.6" fill="none"/></g><g class="xm-half r"><path d="M56 -10 L40 -6 V6 L56 10Z" fill="${a}"/><rect x="-2" y="-8" width="42" height="16" fill="${a}"/><rect x="28" y="-8" width="6" height="16" fill="${b}"/><circle cx="12" cy="0" r="5" fill="${b}"/><path d="M56 -10 L40 -6 V6 L56 10" stroke="${b}" stroke-width="1.6" fill="none"/></g></svg>`;
+  const XM_CROWN = '<svg viewBox="0 0 40 20" width="1em" height="0.5em"><path d="M2 18 L4 4 L12 12 L20 2 L28 12 L36 4 L38 18Z" fill="#ffd23f"/><path d="M2 18 H38" stroke="#e8a820" stroke-width="2"/></svg>';
+  const XM_JOKES = [
+    ['What do you call a cat on the beach at Christmas?', 'Sandy Claws!'],
+    ['What do you get if you eat Christmas decorations?', 'Tinselitis!'],
+    ['Who hides in the bakery at Christmas?', 'A mince spy!'],
+    ['What do snowmen eat for breakfast?', 'Ice Krispies!'],
+    ['Why was the snowman looking through the carrots?', 'He was picking his nose!'],
+  ];
+  // Someone tiptoeing off with one of Santa's cookies, munching (a silhouette; the cookie in colour).
+  const XM_SNEAK_LOOK = { hair: 'curly', hat: 'beanie', build: 'regular', lean: 10, arms: ['swingB', 'drink'], cls: 'fg-walk' };
+  const XM_SNEAK = (() => {
+    const [hx, hy] = figure.points(XM_SNEAK_LOOK).handF;
+    return `<svg viewBox="0 0 60 120" width="0.5em" height="1em" overflow="visible">${figureAt(30, 118, 120, XM_SNEAK_LOOK)}<g transform="translate(${n1(hx + 2)} ${n1(hy - 1)})"><circle r="4.6" fill="#c88a4a"/><path d="M2.6 -3.8 a4.6 4.6 0 0 1 2 3.4 l-2 0.4 l0.4 -2Z" fill="#3a1a0a" opacity="0.6"/><circle cx="-1.6" cy="-1.2" r="0.9" fill="#3a1a0a"/><circle cx="1" cy="1.8" r="0.8" fill="#3a1a0a"/></g></svg>`;
+  })();
+  // A snowball's splat on the glass.
+  const XM_SPLAT = '<svg viewBox="-30 -30 60 60" width="1em" height="1em"><path d="M0 -16 Q8 -24 10 -14 Q20 -20 18 -8 Q30 -6 20 2 Q28 12 16 12 Q14 24 4 16 Q-4 28 -8 16 Q-20 22 -16 10 Q-28 6 -18 -2 Q-26 -14 -12 -12 Q-10 -26 0 -16Z" fill="#f4f8ff"/><circle cx="-22" cy="-20" r="3" fill="#f4f8ff"/><circle cx="24" cy="-18" r="2.4" fill="#f4f8ff"/><circle cx="-24" cy="20" r="2" fill="#f4f8ff"/><path d="M-6 -6 q6 -4 10 2" stroke="#c8d4ec" stroke-width="3" fill="none"/></svg>';
+  // Carollers outside the window, seen from the waist up: a bonnet, a Santa hat, a top hat with
+  // the lantern; songbooks open.
+  const XM_CAROLLERS = (() => {
+    const looks = [
+      { hair: 'long', hat: 'beanie', build: 'slim', arms: ['hold', 'hold'] },
+      { hair: 'bun', hat: 'santa', build: 'regular', arms: ['hold', 'hold'] },
+      { hair: 'short', beard: 'beard', hat: 'tophat', build: 'broad', flip: true, arms: ['down', [80, 30]] },
+    ];
+    const h = 200;
+    // (Where each one's front hand comes, in the drawing: the songbooks there, the lantern.)
+    const at = (o, x) => { const [px, py] = figure.points(o).handF; return [n1(o.flip ? x + (30 * h) / 120 - (px * h) / 120 : x - (30 * h) / 120 + (px * h) / 120), n1(214 - (118 * h) / 120 + (py * h) / 120)]; };
+    const book = ([x, y]) => `<path d="M${x - 15} ${y - 6} l15 4 l15 -4 v14 l-15 4 l-15 -4Z" fill="#7a1420"/><path d="M${x - 13} ${y - 6} l13 3.6 l13 -3.6" stroke="#f4ecd8" stroke-width="2.4" fill="none"/>`;
+    const [lx, ly] = at(looks[2], 196);
+    const lantern = `<circle cx="${lx}" cy="${ly + 12}" r="26" fill="#ffd27a" opacity="0.3"/><path d="M${lx} ${ly} v4" stroke="#111" stroke-width="2"/><path d="M${lx - 6} ${ly + 4} h12 l-2 4 h-8Z M${lx - 6} ${ly + 22} h12 l-1 3 h-10Z" fill="#111"/><rect x="${lx - 5}" y="${ly + 8}" width="10" height="14" rx="2" fill="#ffd27a"/>`;
+    return `<svg viewBox="0 0 240 150" width="1em" height="0.625em" overflow="visible">${looks.map((o, i) => figureAt(44 + i * 76, 214, h, { ...o, crop: 'waist' })).join('')}${book(at(looks[0], 44))}${book(at(looks[1], 120))}${lantern}</svg>`;
+  })();
+  // Two people under the mistletoe, leaning in (silhouettes), and the sprig held up over them.
+  const XM_KISS = `<svg viewBox="0 0 120 130" width="1em" height="1.083em" overflow="visible"><g class="xm-lean l">${figureAt(36, 129, 116, { hair: 'long', build: 'slim', bottomStyle: 'skirt', arms: ['down', 'hold'] })}</g><g class="xm-lean r">${figureAt(84, 129, 120, { hair: 'short', build: 'regular', flip: true, arms: ['down', 'hold'] })}</g>
+    <g class="xm-sprig"><path d="M60 -40 V4" stroke="#c0262e" stroke-width="1.4"/><path d="M60 4 q-12 1 -15 10 q9 -1 15 -7 q6 6 15 7 q-3 -9 -15 -10Z" fill="#3a8a3a"/><circle cx="57" cy="10" r="2" fill="#f4f4f0"/><circle cx="63" cy="11" r="2" fill="#f4f4f0"/><circle cx="60" cy="7" r="2" fill="#f4f4f0"/></g></svg>`;
+  // The fire's flames (over the drawn ones), dancing.
+  const XM_FLAMES = `<svg viewBox="1220 600 184 210" width="1em" height="1.14em" overflow="visible"><g class="xm-flame a"><path d="M1226 800 Q1236 716 1262 692 Q1270 730 1290 706 Q1300 640 1316 618 Q1330 676 1350 664 Q1360 700 1378 690 Q1398 734 1398 800Z" fill="#ff5a14" opacity="0.9"/></g><g class="xm-flame b"><path d="M1248 800 Q1258 746 1282 734 Q1292 754 1308 716 Q1326 752 1344 738 Q1366 766 1372 800Z" fill="#ffa030"/></g><g class="xm-flame c"><path d="M1276 800 Q1290 768 1308 762 Q1326 772 1340 800Z" fill="#fff0a0"/></g></svg>`;
+
   function xmTrain() {
     const right = Math.random() < 0.5;
     const d = drive(XM_TRAIN, { ar: 3.56, h: 9, y: xmOn() ? Math.min(100, artAt(0, 892)[1]) : 99, dur: 12, right });
@@ -1872,55 +1940,151 @@
     cue('whistle', 600);
     for (let i = 0; i < 8; i++) later(() => { const r = d.getBoundingClientRect(); const x = ((right ? r.right - r.width * 0.17 : r.left + r.width * 0.17) / innerWidth) * 100; drift('', { from: [x, (r.top / innerHeight) * 100], to: [x + rand(-3, 3), (r.top / innerHeight) * 100 - 14], dur: 2.4, size: 10 }).classList.add('sc-plume', 'steam', 'xm-puff'); }, 800 + i * 1200);
   }
-  function xmBauble() {
-    const [x, y] = xmOn() ? artAt(rand(110, 220), rand(380, 560)) : [rand(3, 10), 50];
-    const col = pick(['#d62828', '#e8b84a', '#3a7ae8']);
-    drift(`<i style="background:${col}"></i>`, { from: [x, y], to: [x + rand(-1, 2), 95], dur: 0.9, size: 14, spin: 200, extra: { animationTimingFunction: 'ease-in' } }).classList.add('xm-bauble');
-    later(() => { cue('shatter'); burst(['✦', '•', '✧'], { x, y: 95, n: 16, spread: 4, size: [5, 10], colors: [col, '#ffffff', '#ffd23f'], rise: [-10, -3], fall: [-2, 4] }); }, 900);
-    later(() => { crossing(CAT, { y: 92, dur: 3, size: 46, faces: 'right', cls: ['sc-cat'] }); cue('meow'); }, 1300);
-  }
+  // A line across the middle, in the room's font.
+  const xmSay = (html, life = 3000, top = '26vh') => inFront(html, { left: '0', right: '26vw', top }, life).classList.add('sc-oneeighty', 'ton', 'xm', 'vv');
   const xmHoho = (name = '') => {
     popup(XM_SANTA, { x: 2, bottom: 0, size: 0.3 * innerHeight, life: 5200 });
-    later(() => { inFront(`<b>Ho ho ho${name ? `, ${name}` : ''}!</b>`, { left: '0', right: '26vw', top: '24vh' }, 3000).classList.add('sc-oneeighty', 'ton', 'xm'); cue('sleighbells'); }, 900);
+    later(() => { xmSay(`<b>Ho ho ho!</b>${name ? `<small>${name}, finish your drink</small>` : ''}`, 3200, '24vh'); cue('hoho'); cue('sleighbells', 300); }, 900);
   };
+  // A bauble knocked off the tree (from x, y in the art), falling and smashing on the floor.
+  function xmBaubleFall(ax, ay) {
+    const [x, y] = artAt(ax, ay);
+    const col = pick(['#c8202a', '#e8b84a', '#2a6ad8', '#9a2ac8']);
+    const [, floor] = artAt(0, 850);
+    drift(`<i style="background:${col}"></i>`, { from: [x, y], to: [x + rand(-1, 3), floor], dur: 0.9, size: 14, spin: 200, extra: { animationTimingFunction: 'ease-in' } }).classList.add('xm-bauble');
+    later(() => { cue('shatter'); burst(['✦', '•', '✧'], { x, y: floor, n: 16, spread: 4, size: [5, 10], colors: [col, '#ffffff', '#ffd23f'], rise: [-10, -3], fall: [-2, 4] }); }, 900);
+  }
+  // The cat climbs the tree, bats at a bauble till it drops, and jumps down and runs.
+  function xmClimb() {
+    if (!xmOn()) return;
+    hwPut(`<span>${XM_GINGERCAT}</span>`, [206, 600, 80, 60], ['xm-climb'], 7000, { fontSize: `${hwPx(80).toFixed(1)}px`, '--up': `${-hwPx(250).toFixed(0)}px` });
+    cue('jingle', 600);
+    later(() => xmBaubleFall(250, 360), 3900);
+    later(() => { cue('meow'); crossing(XM_GINGERCAT, { y: 90, dur: 3, size: 0.07 * innerHeight, faces: 'right', cls: ['sc-cat'] }); }, 6200);
+  }
+  // Santa's sleigh goes over the village, small against the sky, past the moon.
+  function xmSleighOver() {
+    if (!xmOn()) return;
+    const [x, y, w] = XM.glass;
+    const box = hwPut(`<i>${SLEIGH}</i>`, [x, y, w, 150], ['xm-over'], 9000, { '--w': `${hwPx(w).toFixed(0)}px` });
+    box.querySelector('i').style.fontSize = `${hwPx(190).toFixed(0)}px`;
+    cue('sleighbells', 1500); cue('sleighbells', 4000); cue('hoho', 3000);
+  }
+  // Carollers come to the window and sing (Deck the Halls: CUES.carol), and go.
+  function xmCarol() {
+    if (!xmOn()) return;
+    const [x, y, w, h] = XM.glass;
+    hwPut(`<span>${XM_CAROLLERS}</span>`, [x + 80, y + 80, 320, h - 80], ['xm-carol'], 12000, { fontSize: `${hwPx(320).toFixed(1)}px` });
+    cue('carol', 1800);
+    later(() => { const [nx, ny] = artAt(800, 240); notes(nx - 6, ny, '#fff4d0', 7); xmSay('<b>Fa la la la la!</b>', 3000); }, 2200);
+  }
+  // A present opened: it wobbles, the lid flies off, and out pops a kitten in a Santa hat.
+  function xmGift() {
+    const size = 0.15 * innerHeight;
+    el(XM_GIFT, { left: '3vw', bottom: '1vh', fontSize: `${size.toFixed(0)}px` }, 5600).classList.add('bd-gift');
+    later(() => { cue('pop'); burst(['✨', '⭐', '❄'], { x: 7, y: 84, n: 14, spread: 8 }); popup(XM_KITTEN, { x: 3.6, bottom: 6, size: size * 0.8, life: 3800 }); cue('meow', 400); xmSay('<b>Just what I wanted!</b>', 2400, '30vh'); }, 1500);
+  }
+  // The dog trots through in his reindeer antlers, bells jingling.
+  function xmDog() {
+    crossing(XM_DOG, { y: 86, dur: 7, size: 0.15 * innerHeight, faces: 'right' });
+    cue('jingle', 200); cue('woof', 1600); cue('jingle', 3000);
+  }
+  // A kiss under the mistletoe (the guest by the tree steps aside for it).
+  function xmKiss() {
+    const g = layer?.querySelector('.xm-guest.l');
+    g?.classList.add('away');
+    const h = 0.42 * innerHeight;
+    el(XM_KISS, { left: '0.5vw', bottom: '2vh', fontSize: `${h.toFixed(0)}px` }, 7000).classList.add('xm-kiss', 'blk');
+    later(() => { burst(['❤'], { x: 7, y: 58, n: 5, spread: 3, size: [18, 28], colors: ['#ff5a7a', '#ff8aa0'], rise: [-14, -8], fall: [-30, -20] }); cue('aww'); }, 3200);
+    later(() => g?.classList.remove('away'), 7200);
+  }
+  // A cracker pulled: a tug or two, BANG, a paper crown flies up, and the joke inside.
+  function xmCracker() {
+    const size = 0.34 * innerHeight;
+    const [a, b] = pick([['#c0262e', '#e8c050'], ['#1e6a3a', '#e8c050'], ['#d8b048', '#c0262e']]);
+    el(XM_CRACKER(a, b), { left: '1vw', bottom: '12vh', fontSize: `${size.toFixed(0)}px` }, 4200).classList.add('xm-crack');
+    const [q, punch] = pick(XM_JOKES);
+    later(() => {
+      cue('cracker');
+      const x = (0.01 * innerWidth + size / 2) / innerWidth * 100;
+      burst(['✦', '•', '★', '✧'], { x, y: 84, n: 24, spread: 9, size: [8, 16], colors: ['#ffd23f', '#ff4d4d', '#7dff7a', '#ffffff'], rise: [-30, -10], fall: [10, 30] });
+      toss(XM_CROWN, { x: x - 2, y: 78, size: 0.06 * innerHeight, height: 16, spins: 1 });
+      xmSay(`<b>BANG!</b><small>${q}</small>`, 3200, '24vh');
+    }, 2300);
+    later(() => xmSay(`<b>${punch}</b>`, 3000, '26vh'), 5600);
+  }
+  // Someone sneaks off with one of the cookies left out for Santa, munching as they go.
+  function xmCookie() {
+    const d = vvWalk(XM_SNEAK, { vh: 26, dur: 9 });
+    d.classList.add('xm-sneak');
+    for (const t of [2600, 3400, 5200]) later(() => { if (!d.isConnected) return; cue('crunch'); const r = d.getBoundingClientRect(); burst(['•'], { x: ((r.left + r.width / 2) / innerWidth) * 100, y: ((r.top + r.height * 0.22) / innerHeight) * 100, n: 6, spread: 1.5, size: [4, 7], colors: ['#c88a4a', '#a8642a'], rise: [-3, -1], fall: [6, 14] }); }, t);
+    later(() => xmSay('<b>Psst… those were for Santa!</b>', 2800, '30vh'), 3000);
+  }
+  // A snowball hits the window: SPLAT, and it slides slowly down the glass.
+  function xmSnowball() {
+    if (!xmOn()) return;
+    const [x, y, w] = XM.glass;
+    const sx = x + rand(40, w - 160);
+    hwPut(XM_SPLAT, [sx, y + rand(10, 60), 110, 110], ['xm-splat'], 9000, { fontSize: `${hwPx(110).toFixed(1)}px` });
+    cue('thud');
+    later(() => cue('giggle'), 700);
+  }
+
   const xmWatch = vvWatch({
     finish: (p) => { xmHoho(esc(p.name)); later(() => burst(['🎁', '✨', '⭐'], { x: 6, y: 80, n: 14, spread: 10 }), 1400); },
-    sip: () => { slide('☕', { y: 91, size: 44 }); cue('slide', 200); },
-    over: () => {
+    sip: () => { slide(XM_NOG, { y: 90, size: 48 }); cue('slide', 200); },
+    over: (s) => {
+      const w = s?.game?.winnerId ?? s?.game?.winner;
+      const p = (s?.players || []).find((x) => x.id === w);
       drift(SLEIGH, { from: [-30, rand(6, 8)], to: [115, rand(1, 3)], dur: 11, size: 230 }).classList.add('sc-sleigh');
-      later(() => { inFront('<b>Merry Christmas!</b>', { left: '0', right: '26vw', top: '24vh' }, 3600).classList.add('sc-oneeighty', 'ton', 'xm'); cue('sleighbells'); cue('cheer', 300); }, 1200);
-      fall(['❄', '✨', '⭐'], 6, 0.25, 0.85);
+      later(() => { xmSay(`<b>Merry Christmas!</b>${p ? `<small>${esc(p.name)} gets first pick of the presents</small>` : ''}`, 3800, '24vh'); cue('sleighbells'); cue('cheer', 300); cue('hoho', 900); }, 1200);
+      shower(6, 0.08, () => drift('❄', { from: [rand(0, 100), -5], to: [rand(0, 100), 105], dur: rand(5, 9), size: rand(12, 28), spin: rand(-180, 180), opacity: rand(0.6, 1) }));
+      later(() => burst(['❄', '✨', '⭐', '🎁'], { x: 8, y: 80, n: 18, spread: 12 }), 1600);
     },
   });
   SCENES.christmas.decor = () => {
     xmWatch.reset();
     if (!xmOn()) return;
+    // The fire: its glow, the flames dancing, embers going up.
+    const [fx, fy] = XM.fire;
+    const [gx, gy] = artAt(fx, fy);
+    el('', { left: `${gx}vw`, top: `${gy}vh` }).classList.add('hl-fire', 'xm-glow');
+    hwPut(XM_FLAMES, [1220, 600, 184, 210], ['xm-flames'], 0, { fontSize: `${hwPx(184).toFixed(1)}px` });
+    for (let i = 0; i < 7; i++) el('', { left: `${(gx + rand(-4, 4)).toFixed(1)}vw`, top: `${(gy + 4).toFixed(1)}vh`, '--dx': `${rand(-3, 3).toFixed(1)}vw`, animationDelay: `-${rand(0, 3).toFixed(2)}s`, animationDuration: `${rand(2.2, 3.6).toFixed(2)}s` }).classList.add('xm-ember');
+    // Snow coming down outside the window.
+    hwPut('', XM.glass, ['xm-snow']);
+    // The fairy lights along the beam, the tree's lights, the star, the candles.
     for (let i = 0; i < 32; i++) {
       const x = 25 + i * 50;
       const [vx, vy] = artAt(x, 66 + 33 * Math.sin(((x % 400) / 400) * Math.PI));
       el('', { left: `${vx}vw`, top: `${vy}vh`, '--c': ['#ff4d4d', '#ffd23f', '#4dd4ff', '#7dff7a'][i % 4], animationDelay: `-${(Math.random() * 3).toFixed(2)}s`, animationDuration: `${(1.2 + Math.random() * 2).toFixed(2)}s` }).classList.add('fh-twinkle');
     }
-    for (let i = 0; i < 14; i++) {
-      const y = 150 + Math.random() * 450;
-      const half = 40 + ((y - 100) / 520) * 160;
-      const [vx, vy] = artAt(160 + (Math.random() - 0.5) * half * 1.5, y);
-      el('', { left: `${vx}vw`, top: `${vy}vh`, '--c': pick(['#fff4c0', '#ffd23f', '#ff9a8a', '#9ad8ff']), animationDelay: `-${(Math.random() * 3).toFixed(2)}s`, animationDuration: `${(0.8 + Math.random() * 1.6).toFixed(2)}s` }).classList.add('fh-twinkle', 'xm-tree');
-    }
-    const [sx, sy] = artAt(160, 92);
+    Array.from({ length: 7 }, (_, r) => XM.row(r)).flat().forEach(([x, y], i) => {
+      const [vx, vy] = artAt(x, y);
+      el('', { left: `${vx}vw`, top: `${vy}vh`, '--c': ['#fff4c0', '#ffd23f', '#ff8a7a', '#9ad8ff'][i % 4], animationDelay: `-${(Math.random() * 3).toFixed(2)}s`, animationDuration: `${(0.8 + Math.random() * 1.6).toFixed(2)}s` }).classList.add('fh-twinkle', 'xm-tree');
+    });
+    const [sx, sy] = artAt(...XM.star);
     el('', { left: `${sx}vw`, top: `${sy}vh` }).classList.add('xm-star');
-    const [fx, fy] = artAt(800, 760);
-    el('', { left: `${fx}vw`, top: `${fy}vh` }).classList.add('hl-fire');
+    for (const [x, y] of XM.candles) { const [vx, vy] = artAt(x, y); el('', { left: `${vx}vw`, top: `${vy}vh`, '--s': 0.7, animationDelay: `-${rand(0, 2).toFixed(1)}s`, animationDuration: `${rand(1.1, 1.8).toFixed(1)}s` }).classList.add('hl-lamp', 'tg-candle'); }
+    // The guests.
+    xmStand(XM_GUEST_L, 100, 868, 330, ['xm-guest', 'l', 'tg-diner']);
+    xmStand(XM_GUEST_R, 1066, 868, 360, ['xm-guest', 'r', 'tg-diner']);
   };
   SCENES.christmas.update = xmWatch;
   SCENES.christmas.moments.push(
+    xmSleighOver,
+    xmCarol,
+    xmGift,
+    xmClimb,
+    xmDog,
+    xmKiss,
+    xmCracker,
+    xmCookie,
+    xmSnowball,
     xmTrain,
     () => { xmHoho(); later(() => burst(['🎁', '✨', '⭐'], { x: 6, y: 80, n: 12, spread: 8 }), 1600); },
-    () => vvWalk(XM_REINDEER, { vh: 17, dur: 10 }),
-    () => { vvWalk(XM_GINGER, { vh: 9, dur: 3.4 }); later(() => vvWalk(CAT, { vh: 8, dur: 4.2 }), 600); },
-    xmBauble,
+    () => { vvWalk(XM_GINGER, { vh: 9, dur: 3.4 }); later(() => vvWalk(XM_GINGERCAT, { vh: 8, dur: 4.2 }), 600); },
     () => popup(XM_ELF, { x: rand(3, 8), bottom: 2, size: 0.13 * innerHeight, life: 4200 }),
-    () => popup(XM_SNOWMAN, { x: 2, bottom: 2, size: 0.1 * innerHeight, life: 5500 }),
-    () => { const b = el('🎁', { left: '3vw', bottom: '3vh', fontSize: '64px' }, 4500); b.classList.add('sc-present'); later(() => burst(['✨', '⭐', '🎉'], { x: 5, y: 86, n: 18, spread: 10 }), 2200); },
   );
 
   // Halloween (see hauntedHill() in lib/roomArt.js), on top of the bats, ghosts, witch and the

@@ -250,11 +250,13 @@
       circ(c, 0, -s * 0.48, s * 0.24, k);
       poly(c, [-s * 0.45, s * 0.42, -s * 0.38, -s * 0.12, -s * 0.15, -s * 0.22, s * 0.15, -s * 0.22, s * 0.38, -s * 0.12, s * 0.45, s * 0.42], k);
       // a hat for the room
-      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'santa', thanksgiving: 'buckle', birthday: 'party', hotpot: 'waiter', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
+      const hat = { saloon: 'cowboy', pirate: 'tricorn', castle: 'crown', christmas: 'elf', thanksgiving: 'buckle', birthday: 'party', hotpot: 'waiter', space: 'helmet', tiki: 'flower', casino: 'topper', speakeasy: 'fedora', jazz: 'fedora', chateau: 'topper' }[set];
       if (hat === 'cowboy') { ell(c, 0, -s * 0.68, s * 0.42, s * 0.08, k); rr(c, -s * 0.2, -s * 0.9, s * 0.4, s * 0.24, 6, k); }
       if (hat === 'tricorn') poly(c, [-s * 0.4, -s * 0.62, 0, -s * 0.95, s * 0.4, -s * 0.62], k);
       if (hat === 'crown') poly(c, [-s * 0.22, -s * 0.66, -s * 0.24, -s * 0.92, -s * 0.1, -s * 0.78, 0, -s * 0.95, s * 0.1, -s * 0.78, s * 0.24, -s * 0.92, s * 0.22, -s * 0.66], '#d4af37');
       if (hat === 'santa') { poly(c, [-s * 0.26, -s * 0.62, s * 0.32, -s * 0.98, s * 0.26, -s * 0.62], '#c8302f'); circ(c, s * 0.32, -s * 0.98, s * 0.07, '#fff'); }
+      // An elf's hat, long and pointed, flopped over, a bell on the end; pointed ears (Christmas).
+      if (hat === 'elf') { poly(c, [-s * 0.3, -s * 0.6, -s * 0.05, -s * 1.02, s * 0.36, -s * 0.94, s * 0.08, -s * 0.84, s * 0.3, -s * 0.6], '#2a8a3a'); rr(c, -s * 0.32, -s * 0.66, s * 0.64, s * 0.1, 3, '#c8302f'); circ(c, s * 0.38, -s * 0.92, s * 0.07, '#ffd23f'); for (const side of [-1, 1]) poly(c, [side * s * 0.2, -s * 0.55, side * s * 0.42, -s * 0.66, side * s * 0.22, -s * 0.4], k); }
       if (hat === 'helmet') { c.beginPath(); c.arc(0, -s * 0.48, s * 0.34, 0, Math.PI * 2); outline(c, s * 0.08, '#9ab'); }
       if (hat === 'flower') circ(c, s * 0.2, -s * 0.66, s * 0.1, '#ff5a8a');
       if (hat === 'topper') { ell(c, 0, -s * 0.68, s * 0.32, s * 0.06, k); rr(c, -s * 0.18, -s * 1.0, s * 0.36, s * 0.34, 3, k); }
@@ -371,6 +373,36 @@
       rr(c, -s * 0.8, s * 0.0, s * 1.6, s * 0.2, 0, '#e8b84a');
       ell(c, -s * 0.25, -s * 0.72, s * 0.28, s * 0.14, '#e8b84a', -0.4);
       ell(c, s * 0.25, -s * 0.72, s * 0.28, s * 0.14, '#e8b84a', 0.4);
+    },
+    // A gingerbread man: icing squiggles on his arms and legs, gumdrop buttons, a smile.
+    gingerman(c, s) {
+      const k = '#b8692e';
+      circ(c, 0, -s * 0.55, s * 0.36, k);
+      c.lineCap = 'round';
+      c.strokeStyle = k;
+      c.lineWidth = s * 0.34;
+      c.beginPath(); c.moveTo(-s * 0.72, -s * 0.2); c.lineTo(s * 0.72, -s * 0.2); c.moveTo(0, -s * 0.2); c.lineTo(0, s * 0.3); c.moveTo(-s * 0.4, s * 0.88); c.lineTo(0, s * 0.3); c.lineTo(s * 0.4, s * 0.88); c.stroke();
+      ell(c, 0, s * 0.1, s * 0.34, s * 0.42, k);
+      c.strokeStyle = '#fff'; c.lineWidth = s * 0.05;
+      for (const [x0, y0, dx, dy] of [[-0.78, -0.3, 0, 1], [0.78, -0.3, 0, 1], [-0.48, 0.76, 1, 0.2], [0.48, 0.76, -1, 0.2]]) { c.beginPath(); for (let t = 0; t <= 4; t++) { const x = s * (x0 + dx * 0.04 * (t % 2 ? 1 : -1)); const y = s * (y0 + dy * 0.05 * t); if (t) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke(); }
+      circ(c, -s * 0.13, -s * 0.62, s * 0.06, '#2a140a'); circ(c, s * 0.13, -s * 0.62, s * 0.06, '#2a140a');
+      c.beginPath(); c.arc(0, -s * 0.52, s * 0.16, 0.2, Math.PI - 0.2); c.stroke();
+      for (const [y, col] of [[-0.05, '#e2403b'], [0.15, '#2a9a4a'], [0.35, '#e2403b']]) circ(c, 0, s * y, s * 0.07, col);
+    },
+    // A reindeer cut-out on its stick: painted plywood, antlers, a white tail, a red nose.
+    reindeer(c, s) {
+      stick(c, s);
+      const k = '#9a6432';
+      for (const x of [-0.5, -0.3, 0.3, 0.5]) rr(c, s * x - s * 0.06, s * 0.1, s * 0.12, s * 0.48, 3, '#7a4a22');
+      ell(c, 0, s * 0.05, s * 0.62, s * 0.3, k);
+      circ(c, -s * 0.6, -s * 0.06, s * 0.1, '#f4ecd8');
+      poly(c, [s * 0.4, -s * 0.05, s * 0.62, -s * 0.55, s * 0.82, -s * 0.5, s * 0.66, s * 0.05], k);
+      ell(c, s * 0.82, -s * 0.52, s * 0.24, s * 0.15, k, 0.3);
+      circ(c, s * 1.02, -s * 0.45, s * 0.08, '#e2203a');
+      circ(c, s * 0.8, -s * 0.58, s * 0.04, '#1a1010');
+      c.strokeStyle = '#5a3a1a'; c.lineWidth = s * 0.07; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(s * 0.72, -s * 0.66); c.lineTo(s * 0.6, -s * 1.0); c.moveTo(s * 0.66, -s * 0.84); c.lineTo(s * 0.48, -s * 0.9); c.moveTo(s * 0.62, -s * 0.98); c.lineTo(s * 0.7, -s * 1.12); c.moveTo(s * 0.84, -s * 0.68); c.lineTo(s * 0.92, -s * 1.02); c.moveTo(s * 0.9, -s * 0.88); c.lineTo(s * 1.04, -s * 0.94); c.stroke();
+      rr(c, s * 0.52, -s * 0.24, s * 0.16, s * 0.08, 2, '#c8302f'); circ(c, s * 0.6, -s * 0.12, s * 0.05, '#ffd23f');
     },
     snowman(c, s) {
       circ(c, 0, s * 0.45, s * 0.55, '#f4f8ff');
@@ -666,7 +698,7 @@
   // Kinds that spin as they go.
   const SPIN = { bullseye: 1.4, asteroid: 0.8, record: 3, hubcap: 2.5, chip: 2, disco: 1, clay: 0, buoy: 0.6, shield: 0.8, bauble: 0.4, pumpkin: 0.3, pinata: 0.5, redLantern: 0.5 };
   // Hit colours (the bits that fly off).
-  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'], balloon: ['#ff5fae', '#ff8ac0', '#fff'], gift: ['#3ee0c6', '#ffd23f', '#fff'], pinata: ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'], partyHat: ['#9b6bff', '#ffd23f', '#ff5fae'], dumpling: ['#f6ead0', '#d4b890', '#fff'], fishball: ['#f8f4ec', '#e0d8c8'], bokchoy: ['#3a8a2a', '#5aaa3e', '#eef4dc'], chili: ['#d8241a', '#ff6a4a', '#3a8a2a'], redLantern: ['#d8261a', '#e8b040', '#ff8a5a'] };
+  const BITS_OF = { can: ['#c8ccd2', '#d8302f'], bottle: ['#2e8a4a', '#8ad8a0', '#fff'], champagne: ['#1a4a2a', '#e6c06a'], clay: ['#e86a20', '#f49048'], star: ['#ffd23f', '#fff'], goldDuck: ['#ffd23f', '#fff'], duck: ['#9a9a8e', '#1f6a3a', '#fff'], duckSwim: ['#9a9a8e', '#fff'], ghost: ['#fff', '#cfe'], pumpkin: ['#ff8a2a', '#4a6a2a'], bauble: ['#c8302f', '#e8b84a', '#fff'], gingerman: ['#b8692e', '#fff', '#e2403b'], reindeer: ['#9a6432', '#5a3a1a', '#e2203a'], present: ['#2a8a4a', '#e8b84a'], snowman: ['#f4f8ff', '#1e1e22', '#c8302f'], asteroid: ['#7a6a5e', '#5a4c44'], cocktail: ['#ff5ad8', '#cfefff'], grapes: ['#6a2a8a', '#9a5aba'], turkey: ['#7a4420', '#e8862a', '#f0c040', '#d8302a'], pie: ['#d8a050', '#d46a1e', '#fff6e6'], corn: ['#f0c030', '#a8b45a'], gourd: ['#e8c040', '#4a8a2a'], balloon: ['#ff5fae', '#ff8ac0', '#fff'], gift: ['#3ee0c6', '#ffd23f', '#fff'], pinata: ['#ff5fae', '#ffd23f', '#3ee0c6', '#9b6bff', '#ff8a3d'], partyHat: ['#9b6bff', '#ffd23f', '#ff5fae'], dumpling: ['#f6ead0', '#d4b890', '#fff'], fishball: ['#f8f4ec', '#e0d8c8'], bokchoy: ['#3a8a2a', '#5aaa3e', '#eef4dc'], chili: ['#d8241a', '#ff6a4a', '#3a8a2a'], redLantern: ['#d8261a', '#e8b040', '#ff8a5a'] };
 
   const sprites = new Map();
   let spriteSet = '';
@@ -838,11 +870,36 @@
       poly(c, [500, 260, 800, 180, 1100, 260], '#4a5a7a'); for (let x = 540; x < 1080; x += 60) rr(c, x, 300, 30, 50, 12, '#6a8aaa');
       hills(c, 520, 6, 0.01, '#5f8a36'); for (let x = 0; x < W; x += 120) ell(c, x + 60, 560, 50, 30, '#3a6a2a');
     },
+    // The Christmas market at night: a deep blue sky and the stars, the church spire, the big tree
+    // lit up in the square, rows of little wooden stalls (snow on their roofs, their fronts
+    // glowing), strings of lights criss-crossing over it all, snow on the ground and coming down.
     christmas(c, P, r) {
-      sky(c, ['#0a1a3a', '#2a4a7a']); stars(c, 100, 500, r); circ(c, 1300, 160, 60, '#f4f0e0');
-      hills(c, 560, 40, 0.004, '#e8f0ff'); hills(c, 660, 30, 0.006, '#d8e4f8', 2);
-      for (const [x, h] of [[160, 300], [300, 220], [1250, 260], [1420, 320]]) pine(c, x, 680, h, '#1a4a2a');
-      for (let i = 0; i < 180; i++) circ(c, r() * W, r() * H, r() * 3 + 1, 'rgba(255,255,255,0.8)');
+      sky(c, ['#060c26', '#14244a', '#2a3a6a']); stars(c, 90, 420, r);
+      hills(c, 520, 18, 0.004, '#1a2440');
+      poly(c, [1180, 560, 1180, 360, 1210, 330, 1240, 360, 1240, 560], '#141c34'); poly(c, [1196, 340, 1210, 210, 1224, 340], '#141c34'); rr(c, 1203, 380, 14, 22, 7, '#ffd27a');
+      // The big tree, lit.
+      const halo = (x, y, rad, a) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, `rgba(255,205,120,${a})`); g.addColorStop(1, 'rgba(255,205,120,0)'); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+      halo(800, 400, 260, 0.16);
+      for (let k = 0; k < 4; k++) poly(c, [800, 170 + k * 80, 800 - 70 - k * 45, 330 + k * 90, 800 + 70 + k * 45, 330 + k * 90], '#173f26');
+      for (let i = 0; i < 46; i++) { const y = 200 + r() * 380; const w = (y - 170) * 0.55; circ(c, 800 + (r() - 0.5) * 2 * w, y, 4, ['#ffd23f', '#ff5a5a', '#7dd8ff', '#fff4c0'][i % 4]); }
+      poly(c, [800, 140, 810, 166, 836, 168, 816, 184, 824, 210, 800, 194, 776, 210, 784, 184, 764, 168, 790, 166], '#ffd23f');
+      // The stalls.
+      for (const [x, w, h] of [[60, 200, 130], [300, 180, 110], [1000, 190, 120], [1250, 230, 140], [1490, 170, 110]]) {
+        const y = 620;
+        rr(c, x, y - h, w, h, 0, '#4a2a16');
+        for (let k = 0; k < w; k += 18) { c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x + k, y - h, 2, h); }
+        rr(c, x + 14, y - h + 26, w - 28, h * 0.42, 2, '#ffc870'); halo(x + w / 2, y - h * 0.5, w * 0.7, 0.22);
+        poly(c, [x - 16, y - h + 4, x + w / 2, y - h - w * 0.32, x + w + 16, y - h + 4], '#3a1e0e');
+        c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.beginPath(); c.moveTo(x - 16, y - h + 2); c.lineTo(x + w / 2, y - h - w * 0.32); c.lineTo(x + w + 16, y - h + 2); c.stroke();
+        for (let k = 0; k < 6; k++) circ(c, x + 8 + k * (w - 16) / 5, y - h + 12, 4, ['#ffd23f', '#ff5a5a', '#7dff9e'][k % 3]);
+      }
+      // Strings of lights over the square.
+      for (const [x0, x1, y0, sag] of [[0, 800, 120, 80], [800, W, 120, 80], [0, W, 220, 120]]) {
+        c.strokeStyle = 'rgba(20,20,30,0.7)'; c.lineWidth = 2; c.beginPath(); for (let t = 0; t <= 1.001; t += 0.05) { const x = x0 + (x1 - x0) * t; const y = y0 + sag * 4 * t * (1 - t); if (t) c.lineTo(x, y); else c.moveTo(x, y); } c.stroke();
+        for (let t = 0.04; t < 1; t += 0.06) { const x = x0 + (x1 - x0) * t; const y = y0 + sag * 4 * t * (1 - t) + 4; circ(c, x, y, 9, 'rgba(255,220,140,0.25)'); circ(c, x, y, 4, '#fff0b0'); }
+      }
+      hills(c, 640, 8, 0.01, '#e8f0ff'); c.fillStyle = '#dce6f8'; c.fillRect(0, 660, W, H - 660);
+      for (let i = 0; i < 160; i++) circ(c, r() * W, r() * H, r() * 2.6 + 0.8, 'rgba(255,255,255,0.75)');
     },
     halloween(c, P, r) {
       sky(c, ['#0d0812', '#2a1a35', '#4a2a5a']); stars(c, 80, 400, r); circ(c, 1250, 190, 110, '#f8e8b0'); circ(c, 1290, 160, 18, '#e8d8a0');
@@ -946,7 +1003,10 @@
     frat: { top: 'pennants', rail: 'shelf', side: 'brick', counter: 'table', decor: ['🏈', '🥤', '🍕', '🏆'], c: { top: '#d62828', rail: ['#3a3a40', '#5a5a64'], side: '#6a3220', counter: '#2a6a2a' } },
     garage: { top: 'metal', rail: 'metal', side: 'brick', counter: 'bench', decor: ['🔧', '🛞', '🪛', '🔩'], c: { top: '#ffd23f', rail: ['#3a3f47', '#ffd23f'], side: '#3a3f47', counter: '#5a5a5e' } },
     chateau: { top: 'pergola', rail: 'chrome', side: 'pillar', counter: 'linen', decor: ['🥂', '🌹', '🍾', '🌹'], c: { top: '#8a8a7a', rail: ['#b08d45', '#e6c06a'], side: '#e8e0cc', counter: '#f4f0e4' } },
-    christmas: { top: 'garland', rail: 'snow', side: 'pine', counter: 'snow', decor: ['🧦', '🔔', '⭐', '🧦'], c: { top: '#1a5a2a', rail: ['#cfdcf4', '#ffffff'], side: '#1a4a2a', counter: '#a3222b', garland: ['#1a5a2a', '#2a7a3a'] } },
+    // Christmas: a wooden stall at the Christmas market (snow on its eaves, a garland with fairy
+    // lights along them), timber posts wound with garland, the counter set with mugs of mulled
+    // wine and gingerbread hearts hung along it.
+    christmas: { top: 'market', rail: 'snow', side: 'timber', counter: 'market', decor: ['🔔', '🧦', '⭐', '🔔'], c: { top: '#5a3218', rail: ['#cfdcf4', '#ffffff'], side: '#5a3218', counter: '#6a3a1c', garland: ['#174a26', '#2a7a3a'] } },
     halloween: { top: 'cobweb', rail: 'fence', side: 'deadtree', counter: 'coffin', decor: ['🕯️', '💀', '🕸️', '🕯️'], c: { top: '#1a1020', rail: ['#120a14', '#2a1a30'], side: '#120a14', counter: '#2a1a1a' } },
     thanksgiving: { top: 'harvest', rail: 'hay', side: 'cornstalk', counter: 'crates', decor: ['🌽', '🍁', '🥧', '🍁'], c: { top: '#b8925a', rail: ['#c8a050', '#e8c878'], side: '#2a160c', counter: '#8a5a2e' } },
     birthday: { top: 'party', rail: 'brass', side: 'balloons', counter: 'gifts', decor: ['🎈', '🎁', '🎂', '🎈'], c: { top: '#ff5fae', rail: ['#c8327e', '#ff9ad0'], side: '#2a1648', counter: '#e0408a' } },
@@ -1002,6 +1062,19 @@
         swag(46, 40, '#2a2a2a', 2);
         for (let x = 120; x < W - 100; x += 140) { const y = 46 + Math.abs(Math.sin((x / 200) * Math.PI)) * 40; DRAW_SMALL.pumpkin(c, x, y + 16); }
         break;
+      case 'market': {
+        // A wooden stall's eaves: planks, snow along the top, a carved edge; the garland under it,
+        // red bows at the dips, warm fairy lights in it.
+        rr(c, 0, 0, W, 56, 0, col);
+        for (let x = 0; x < W; x += 34) { c.fillStyle = 'rgba(0,0,0,0.22)'; c.fillRect(x, 0, 2, 56); }
+        c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, 0); c.lineTo(W, 0); c.lineTo(W, 12); for (let x = W; x >= 0; x -= 50) c.quadraticCurveTo(x - 25, 26, x - 50, 12); c.fill();
+        c.fillStyle = mix(col, '#000000', 0.3); for (let x = 0; x < W; x += 40) { c.beginPath(); c.moveTo(x, 56); c.lineTo(x + 20, 70); c.lineTo(x + 40, 56); c.fill(); }
+        const [g1, g2] = b.c.garland;
+        for (let k = 0; k < 3; k++) swag(62 + k * 5, 40, k % 2 ? g2 : g1, 15 - k * 3);
+        for (let x = 0; x <= W; x += 200) { const y = 66; poly(c, [x, y, x - 18, y - 10, x - 18, y + 10], '#c0262e'); poly(c, [x, y, x + 18, y - 10, x + 18, y + 10], '#c0262e'); circ(c, x, y, 6, '#8a1420'); }
+        for (let x = 25; x < W; x += 50) { const y = 70 + Math.abs(Math.sin((x / 200) * Math.PI)) * 40; circ(c, x, y, 13, 'rgba(255,220,140,0.3)'); circ(c, x, y, 5.5, '#fff0b0'); }
+        break;
+      }
       case 'garland': {
         const [g1, g2] = b.c.garland || [col, col];
         for (let k = 0; k < 3; k++) swag(20 + k * 6, 46, k % 2 ? g2 : g1, 16 - k * 3);
@@ -1108,6 +1181,12 @@
         case 'bamboo':
           for (const k of [0, 1]) { const bx = x + 10 + k * 32; rr(c, bx, 0, 26, H, 10, k ? '#b8984a' : '#a88a3a'); for (let y = 40; y < H; y += 110) rr(c, bx - 2, y, 30, 7, 3, '#8a6a2a'); }
           break;
+        case 'timber':
+          // A timber post, a garland wound round it, fairy lights, a lantern.
+          c.fillRect(x + 14, 0, SIDE - 28, H); c.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = 0; y < H; y += 46) c.fillRect(x + 16, y, SIDE - 32, 2);
+          for (let y = 60; y < H; y += 70) { c.strokeStyle = '#174a26'; c.lineWidth = 14; c.beginPath(); c.moveTo(x + 10, y); c.quadraticCurveTo(x + SIDE / 2, y + 30, x + SIDE - 10, y + 36); c.stroke(); circ(c, x + SIDE / 2, y + 20, 9, 'rgba(255,220,140,0.3)'); circ(c, x + SIDE / 2, y + 20, 4, ['#ffd23f', '#ff5a5a', '#fff0b0'][(y / 70) % 3 | 0]); }
+          rr(c, x + SIDE / 2 - 14, 300, 28, 38, 6, '#2a2a2a'); rr(c, x + SIDE / 2 - 9, 305, 18, 26, 4, '#ffcf6a'); circ(c, x + SIDE / 2, 318, 40, 'rgba(255,200,100,0.2)');
+          break;
         case 'pine':
           c.fillStyle = '#0e2418'; c.fillRect(x, 0, SIDE, H); for (let y = 140; y < H; y += 170) pine(c, x + SIDE / 2, y + 120, 150, '#1a4a2a'), circ(c, x + SIDE / 2 - 20, y + 40, 5, '#ffd23f'), circ(c, x + SIDE / 2 + 18, y + 80, 5, '#ff5a5a');
           for (let y = 0; y < H; y += 60) circ(c, x + 10 + ((y * 7) % 60), y, 4, 'rgba(255,255,255,0.8)');
@@ -1171,6 +1250,16 @@
       case 'snow':
         c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(0, top + 10); for (let x = 0; x <= W; x += 40) c.quadraticCurveTo(x + 20, top - 14, x + 40, top + 6); c.lineTo(W, top + 26); c.lineTo(0, top + 26); c.fill();
         for (let x = 30; x < W; x += 60) circ(c, x, top + 50, 5, ['#ffd23f', '#ff5a5a', '#7dff9e', '#5ad8ff'][(x / 60) % 4 | 0]);
+        break;
+      case 'market':
+        // Planks; a garland with lights along the edge; mugs of mulled wine steaming, candles; and
+        // gingerbread hearts, iced, hung along the front on ribbons.
+        for (let x = 0; x < W; x += 150) { c.fillStyle = 'rgba(0,0,0,0.2)'; c.fillRect(x, top, 3, H); }
+        c.strokeStyle = '#174a26'; c.lineWidth = 12; c.beginPath(); c.moveTo(0, top + 6); c.lineTo(W, top + 6); c.stroke();
+        for (let x = 20; x < W; x += 44) { circ(c, x, top + 8, 9, 'rgba(255,220,140,0.3)'); circ(c, x, top + 8, 4, ['#ffd23f', '#ff5a5a', '#fff0b0', '#7dff9e'][(x / 44) % 4 | 0]); }
+        for (const x of [170, 560, 1040, 1430]) { rr(c, x - 16, top - 30, 32, 30, 4, '#c0262e'); c.strokeStyle = '#c0262e'; c.lineWidth = 5; c.beginPath(); c.arc(x + 18, top - 16, 8, -1.4, 1.4); c.stroke(); ell(c, x, top - 30, 16, 4, '#6a0a1a'); for (const dx of [-6, 6]) circ(c, x + dx, top - 44, 7, 'rgba(255,255,255,0.18)'); }
+        for (const x of [330, 1260]) { rr(c, x - 7, top - 44, 14, 44, 2, '#f4ecd8'); poly(c, [x, top - 58, x + 5, top - 46, x - 5, top - 46], '#ffcf5a'); circ(c, x, top - 52, 22, 'rgba(255,210,120,0.25)'); }
+        for (let x = 90; x < W; x += 180) { c.strokeStyle = '#c0262e'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, top + 12); c.lineTo(x, top + 26); c.stroke(); const y = top + 44; c.beginPath(); c.moveTo(x, y + 20); c.bezierCurveTo(x - 30, y, x - 20, y - 22, x, y - 10); c.bezierCurveTo(x + 20, y - 22, x + 30, y, x, y + 20); c.fillStyle = '#a8602a'; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.stroke(); circ(c, x, y, 4, '#e2403b'); }
         break;
       case 'crates':
         for (let x = 0; x < W; x += 200) { c.strokeStyle = 'rgba(40,20,8,0.55)'; c.lineWidth = 3; c.strokeRect(x + 4, top + 6, 192, H - top - 6); for (const y of [top + 26, top + 52, top + 78]) { c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x + 4, y, 192, 3); } }

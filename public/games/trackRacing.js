@@ -102,13 +102,15 @@
   //                      presents' wrapping (null: red, green and gold)
   //   tree, trees        what stands about in the fields (treeAbove, treeModel), on what share of spots
   //   stand, seat, crowd, roof   the grandstand (2D, 3D), its crowd's colours ('ghosts'; null: anyone)
-  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch, balloons, gate), its colours, a
+  //   gantry, post, beam, pillar, cap   over the start (gantry, arch, neon, torch, balloons, gate, candy), its colours, a
   //                      prop on top of each post and what it stands on (from above)
   //   bridge             the figure eight's bridge: slab, deck, line, rail (2D); concrete, trim (3D)
-  //   sky                colours and a skyline for the sky all round (skyCanvas), or a whole one: draw
+  //   sky                colours and a skyline for the sky all round (skyCanvas), or a whole one: draw;
+  //                      village: a village in the snow along it
   //   wx                 the weather as this venue sees it, over WX, by kind
   //   along, field, wisps, wisp, art   props along the fence and out in the fields (extrasOf; kinds
   //                      from the venue's props or `art`), and lights drifting about (and their colour)
+  //   middle             [kind, size]: one big prop in the middle of the track, where there's room
   //   glow               the colour things that glow glow
   //   fx                 lightning, phantom, bats, comets
   //   words              the countdown (count: after each number, go), the last lap, the flag
@@ -300,12 +302,18 @@
       barrier: 'hedge', wall: '#2f6e34', stack: 'topiary', tree: 'round', trees: 0.5,
       stand: '#d8d0b8', seat: [0.8, 0.77, 0.68], crowd: ['#1a1a1a', '#e6c06a', '#fbf8ee', '#3a4a8a', '#8a2a4a'], roof: '#3a4a6a',
     },
-    // Christmas: it always snows. Candy-cane barriers and kerbs, presents, snowy pines and peaks.
+    // Christmas: a winter wonderland, and it always snows. Candy-cane barriers and kerbs, presents
+    // piled on the bends, snowy pines, big candy canes along the fence, a gingerbread-house village
+    // out in the snow (with snowmen, igloos, sleds and lit trees about it), a big lit tree in the
+    // middle where there's room, a candy-cane arch over the start, the village under the peaks.
     christmas: {
       dim: 0.24, ground: 'snow', out: [0.78, 0.81, 0.86], line: '#ffffff', kerb: '#ffffff', kerbAlt: '#e2403b',
-      barrier: 'candy', wall: '#e2403b', wall2: '#ffffff', stack: 'presents', tree: 'pine',
+      barrier: 'candy', wall: '#e2403b', wall2: '#ffffff', stack: 'presents', tree: 'pine', trees: 0.75,
       stand: '#5a3a2a', seat: [0.36, 0.23, 0.16], crowd: ['#e2403b', '#2a8a4a', '#ffffff', '#e8b84a', '#c8302e'], roof: '#e2403b',
-      post: [0.9, 0.25, 0.23], beam: '#e2403b', sky: { skyline: 'peaks' },
+      gantry: 'candy', post: [0.9, 0.25, 0.23], beam: '#e2403b', sky: { skyline: 'peaks', village: true },
+      along: { kind: 'candycane', size: [12, 3], every: 10 }, middle: ['xtree', 34],
+      field: { kinds: [['gingerbread', 0.34], ['xtree', 0.52], ['snowman', 0.72], ['igloo', 0.86], ['sled', 1]], count: 36, size: [11, 6] },
+      words: { final: '🔔 Final lap!', finish: '🎁' },
     },
     halloween: {
       ground: 'earth', out: [0.07, 0.055, 0.05], line: '#d4cab4', kerb: '#141016',
@@ -782,6 +790,22 @@
       if (!inside(x, y, 8) || near(x, y) < d - 1 || !free(x, y, 5)) continue;
       things.push({ kind: along.kind, x, y, size: along.size[0] + rand() * along.size[1], glow: lit.has(along.kind) });
       taken.push([x, y, 5]);
+    }
+    // (One big one in the middle, if the track leaves room there: Christmas's lit tree.)
+    if (th.middle) {
+      const cx = sh.xs.reduce((a, v) => a + v, 0) / sh.N;
+      const cy = sh.ys.reduce((a, v) => a + v, 0) / sh.N;
+      // (Near the middle: the first spot round it that's clear of the road and the trees.)
+      for (let k = 0; k < 40; k++) {
+        const r = k ? 6 + k * 2 : 0;
+        const x = cx + Math.cos(k * 2.4) * r;
+        const y = cy + Math.sin(k * 2.4) * r;
+        if (near(x, y) > edge + BARRIER + 20 && free(x, y, 10)) {
+          things.push({ kind: th.middle[0], x, y, size: th.middle[1], glow: lit.has(th.middle[0]) });
+          taken.push([x, y, 10]);
+          break;
+        }
+      }
     }
     const field = th.field;
     for (let k = 0, n = 0; field && k < 900 && n < field.count; k++) {
@@ -1832,6 +1856,22 @@
       }
       c.restore();
     }
+    if (th.gantry === 'candy') {
+      // (Christmas's candy-cane arch, from above: a striped bar across the road, a bow in the
+      // middle, the canes' crooks at the ends.)
+      const n = Math.round(span / 2.5);
+      for (let k = -n; k < n; k++) {
+        c.strokeStyle = k % 2 ? '#e2403b' : '#ffffff';
+        c.lineWidth = 4.4;
+        c.beginPath();
+        c.moveTo(sh.xs[i] + sh.nx[i] * span * (k / n), sh.ys[i] + sh.ny[i] * span * (k / n));
+        c.lineTo(sh.xs[i] + sh.nx[i] * span * ((k + 1) / n), sh.ys[i] + sh.ny[i] * span * ((k + 1) / n));
+        c.stroke();
+      }
+      c.fillStyle = '#c0262e';
+      for (const d of [-1, 1]) { c.beginPath(); c.arc(sh.xs[i] + sh.nx[i] * 3 * d, sh.ys[i] + sh.ny[i] * 3 * d, 2.6, 0, Math.PI * 2); c.fill(); }
+      for (const side of [-1, 1]) { c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(sh.xs[i] + sh.nx[i] * (span - 3) * side, sh.ys[i] + sh.ny[i] * (span - 3) * side, 3, 0, Math.PI * 2); c.stroke(); }
+    }
     if (th.gantry === 'balloons') {
       // (A birthday's balloon arch, from above: a row of balloons across the road.)
       const BAL = ['#ff5fae', '#3ee0c6', '#ffd23f', '#9b6bff', '#ff8a3d'];
@@ -2198,7 +2238,9 @@
     frat: [['frat', 38, 1], ['cups', 34, 0.9]],
     garage: [['⛽', 36, 0.8], ['tyres', 34, 0.5]],
     chateau: [['⛲', 38, 0.9], ['topiary', 40, 0.5]],
-    christmas: [['🎄', 50, 0.8], ['⛄', 36, 0.7]],
+    // (Christmas's lit trees glow; its gingerbread houses, snowmen, igloos and sleds stand out in
+    // the snow too, and big candy canes along the fence: see extrasOf.)
+    christmas: [['xtree', 50, 0.7, 0, true], ['snowman', 34, 0.7], ['gingerbread', 40, 0.95], ['igloo', 26, 0.95], ['sled', 20, 0.95], ['candycane', 40, 0.42]],
     // (Halloween's jack-o'-lantern glows and flickers: the fifth, `glow`. Its tomb and cross stand
     // in the fields too, and more lanterns along the fence: see extrasOf.)
     halloween: [['lantern', 30, 0.9, 0, true], ['tomb', 32, 0.46], ['scarecrow', 52, 0.66], ['cross', 40, 0.5]],
@@ -2633,6 +2675,90 @@
       c.fillStyle = '#7a5a2a';
       c.fillRect(38, 62, 24, 4);
       for (const [x, col] of [[36, '#a8321e'], [64, '#d8a030']]) { c.fillStyle = col; c.beginPath(); c.ellipse(x, 84, 5, 12, x < 50 ? 0.3 : -0.3, 0, Math.PI * 2); c.fill(); }
+    },
+    // Christmas: a tree with its lights lit, a star on top (it glows).
+    xtree(c) {
+      fillRound(c, 45, 84, 10, 15, 1, '#5a3a1e');
+      for (const [top, bot, w] of [[6, 40, 22], [22, 62, 32], [40, 88, 42]]) poly(c, '#1e5a32', `M50 ${top} L${50 + w} ${bot} H${50 - w}Z`);
+      for (const [top, bot, w] of [[6, 40, 22], [22, 62, 32], [40, 88, 42]]) poly(c, '#2c7a44', `M50 ${top} L${50 - w} ${bot} H${50 - w * 0.2}Z`);
+      c.strokeStyle = '#e8c050';
+      c.lineWidth = 1.6;
+      for (const [y, w] of [[34, 16], [56, 26], [80, 36]]) c.stroke(new Path2D(`M${50 - w} ${y} Q50 ${y + 6} ${50 + w} ${y - 6}`));
+      const COLS = ['#ff4d4d', '#ffd23f', '#4dd4ff', '#ffffff', '#ff9af0'];
+      for (let k = 0; k < 18; k++) { const y = 16 + ((k * 37) % 70); const w = (y - 6) * 0.42; c.fillStyle = COLS[k % 5]; c.beginPath(); c.arc(50 - w + ((k * 0.618) % 1) * 2 * w, y, 2.6, 0, Math.PI * 2); c.fill(); }
+      poly(c, '#ffd23f', 'M50 0 L53 6 L59 6.5 L54.5 10.5 L56 17 L50 13.5 L44 17 L45.5 10.5 L41 6.5 L47 6Z');
+    },
+    // A snowman: three snowballs, a top hat, a red scarf, a carrot nose, coal buttons.
+    snowman(c) {
+      for (const [y, r] of [[78, 21], [48, 16], [24, 12]]) { c.fillStyle = '#f4f8ff'; c.beginPath(); c.arc(50, y, r, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(150, 170, 210, 0.35)'; c.beginPath(); c.arc(56, y + 3, r * 0.8, -0.3, Math.PI * 0.8); c.fill(); }
+      fillRound(c, 38, 11, 24, 4, 1, '#1a1a1a');
+      fillRound(c, 42, 0, 16, 12, 1, '#1a1a1a');
+      fillRound(c, 42, 7, 16, 3, 0, '#c0262e');
+      poly(c, '#c0262e', 'M36 33 Q50 40 64 33 L64 39 Q50 45 36 39Z M58 37 L66 56 L60 57 L54 39Z');
+      poly(c, '#f08a2a', 'M50 23 L64 26 L50 28Z');
+      c.fillStyle = '#1a1a1a';
+      for (const [x, y] of [[45, 19], [55, 19], [50, 48], [50, 58], [50, 72]]) { c.beginPath(); c.arc(x, y, 1.8, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = '#5a3a1e';
+      c.lineWidth = 2;
+      c.stroke(new Path2D('M35 46 L18 34 M23 38 L20 30 M65 46 L82 34 M77 38 L80 30'));
+    },
+    // A gingerbread house: icing on the roof's edges, gumdrops, a candy-cane door post, a lit window.
+    gingerbread(c) {
+      poly(c, '#a8642e', 'M14 99 V52 H86 V99Z');
+      poly(c, '#7a3e1a', 'M8 54 L50 18 L92 54Z');
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 4;
+      c.lineJoin = 'round';
+      c.stroke(new Path2D('M8 54 L50 18 L92 54'));
+      c.lineWidth = 2.4;
+      c.stroke(new Path2D('M14 60 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0 q6 6 12 0'));
+      for (const [x, y, col] of [[30, 44, '#e2403b'], [50, 32, '#2a9a4a'], [70, 44, '#ffd23f'], [40, 40, '#9a3ac8'], [60, 40, '#e2403b']]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, 3.4, 0, Math.PI * 2); c.fill(); }
+      fillRound(c, 42, 72, 16, 27, 7, '#5a2a10');
+      fillRound(c, 22, 68, 14, 14, 2, '#ffd27a');
+      fillRound(c, 64, 68, 14, 14, 2, '#ffd27a');
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 1.6;
+      for (const x of [22, 64]) c.strokeRect(x, 68, 14, 14);
+      for (const x of [38, 62]) { c.fillStyle = '#ffffff'; c.fillRect(x - 1.5, 76, 3, 23); c.fillStyle = '#e2403b'; for (let y = 78; y < 99; y += 6) c.fillRect(x - 1.5, y, 3, 2.5); }
+    },
+    // An igloo: a dome of snow blocks, its dark doorway.
+    igloo(c) {
+      poly(c, '#eef4fc', 'M4 99 Q4 34 50 34 Q96 34 96 99Z');
+      c.strokeStyle = 'rgba(120, 150, 200, 0.5)';
+      c.lineWidth = 1.4;
+      for (const y of [52, 68, 84]) { const w = Math.sqrt(Math.max(0, 1 - ((99 - y) / 65) ** 2)) * 46; c.stroke(new Path2D(`M${50 - w} ${y} H${50 + w}`)); }
+      for (const [y0, xs] of [[34, [36, 64]], [52, [22, 50, 78]], [68, [16, 36, 64, 84]], [84, [26, 50, 74]]]) for (const x of xs) c.stroke(new Path2D(`M${x} ${y0} v16`));
+      poly(c, '#2a3a5a', 'M36 99 V82 Q36 70 50 70 Q64 70 64 99Z');
+      poly(c, 'rgba(255, 255, 255, 0.4)', 'M14 80 Q16 48 44 40 Q24 52 20 82Z');
+    },
+    // A wooden sled with red runners, a present on it.
+    sled(c) {
+      c.strokeStyle = '#c0262e';
+      c.lineWidth = 4;
+      c.lineCap = 'round';
+      c.stroke(new Path2D('M8 92 H82 Q94 92 92 80'));
+      c.lineWidth = 3;
+      c.stroke(new Path2D('M22 92 V80 M70 92 V80'));
+      fillRound(c, 12, 72, 72, 9, 2, '#a8743a');
+      fillRound(c, 30, 44, 30, 28, 1, '#2a8a4a');
+      fillRound(c, 42, 44, 6, 28, 0, '#ffd23f');
+      fillRound(c, 30, 54, 30, 5, 0, '#ffd23f');
+      poly(c, '#ffd23f', 'M45 44 q-10 -10 -12 -2 q4 4 12 2Z M45 44 q10 -10 12 -2 q-4 4 -12 2Z');
+    },
+    // A giant candy cane, stood in the snow.
+    candycane(c) {
+      const cane = new Path2D('M42 99 V28 Q42 8 60 8 Q76 8 76 26');
+      c.lineCap = 'round';
+      c.lineWidth = 13;
+      c.strokeStyle = '#ffffff';
+      c.stroke(cane);
+      c.setLineDash([7, 7]);
+      c.strokeStyle = '#e2403b';
+      c.stroke(cane);
+      c.setLineDash([]);
+      c.lineWidth = 3;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      c.stroke(new Path2D('M38 96 V30'));
     },
     // A night-market food stall (Hot Pot): a striped awning on poles, a lantern each side, the
     // counter, a big pot steaming on it and skewers of fish balls.
@@ -3764,6 +3890,31 @@
       lights(3.2, 30.6, 33.8);
       return;
     }
+    if (th.gantry === 'candy') {
+      // Christmas's candy-cane arch: a giant candy cane each side (red and white stripes, the crook
+      // bent in over the road), a striped beam across with the start lights, a red bow on top.
+      const RED = [0.89, 0.2, 0.2];
+      const WHITE = [0.97, 0.96, 0.95];
+      for (const side of [-1, 1]) {
+        const [x, y] = P(span * side, 0);
+        for (let k = 0; k < 10; k++) m.cyl(x, y, k * 4, (k + 1) * 4, 1.9, 1.9, k % 2 ? RED : WHITE, 8);
+        let prev = P(span * side, 40);
+        for (let k = 1; k <= 7; k++) {
+          const phi = (k / 7) * Math.PI;
+          const p = P(side * (span - 5 + 5 * Math.cos(phi)), 40 + 5 * Math.sin(phi));
+          m.limb(prev, p, 1.9, 1.9, k % 2 ? RED : WHITE);
+          prev = p;
+        }
+      }
+      const n = Math.round(span / 3);
+      for (let k = -n; k < n; k++) {
+        const [x, y] = P((span * (k + 0.5)) / n, 0);
+        m.box(x, y, a, 1.6, span / n, 30.5, 34.5, k % 2 ? RED : WHITE);
+      }
+      for (const d of [-1, 1]) { const [x, y] = P(d * 2.6, 0); m.box(x, y, a, 1, 2.4, 34.5, 38, RED); }
+      lights(1.8, 31.2, 33.9);
+      return;
+    }
     if (th.gantry === 'balloons') {
       // A balloon arch: balloons round a half circle
       // from one side of the road to the other, in party colours, with a slim beam under the top
@@ -4422,6 +4573,32 @@
       ridge(26, 26, [2, 5, 13], 1);
       c.fillStyle = near;
       ridge(10, 12, [3, 7, 31], 4);
+    }
+    if (th.sky?.village) {
+      // (Christmas: a village in the snow under the peaks: little houses with snowy roofs and
+      // every window lit, a church spire, a big lit tree in the square.)
+      const base = (x) => height(x, 10, 12, [3, 7, 31], 4);
+      const hazed = (c3, k = 0.3) => hex(mix(c3, horizon, k));
+      for (const [x0, w, h, col] of [[60, 22, 14, [0.55, 0.32, 0.22]], [86, 18, 18, [0.42, 0.3, 0.36]], [340, 24, 12, [0.6, 0.4, 0.24]], [368, 16, 16, [0.4, 0.34, 0.42]], [390, 20, 13, [0.55, 0.28, 0.24]], [640, 22, 15, [0.5, 0.36, 0.28]], [664, 18, 12, [0.45, 0.3, 0.3]], [880, 24, 16, [0.58, 0.34, 0.24]], [908, 18, 13, [0.42, 0.32, 0.4]]]) {
+        const y0 = base(x0 + w / 2) + 3;
+        c.fillStyle = hazed(col);
+        c.fillRect(x0, y0 - h, w, h);
+        c.fillStyle = hazed([0.95, 0.97, 1], 0.15);
+        c.beginPath(); c.moveTo(x0 - 3, y0 - h + 1); c.lineTo(x0 + w / 2, y0 - h - w * 0.45); c.lineTo(x0 + w + 3, y0 - h + 1); c.fill();
+        c.fillStyle = 'rgba(255, 214, 130, 0.95)';
+        c.fillRect(x0 + w * 0.2, y0 - h * 0.6, 3, 3); c.fillRect(x0 + w * 0.65, y0 - h * 0.6, 3, 3);
+      }
+      const cx = 500;
+      const cy = base(cx) + 3;
+      c.fillStyle = hazed([0.4, 0.4, 0.5]);
+      c.fillRect(cx, cy - 22, 18, 22); c.fillRect(cx + 4, cy - 40, 10, 18);
+      c.beginPath(); c.moveTo(cx + 2, cy - 40); c.lineTo(cx + 9, cy - 62); c.lineTo(cx + 16, cy - 40); c.fill();
+      c.fillStyle = 'rgba(255, 214, 130, 0.95)'; c.fillRect(cx + 7, cy - 34, 4, 6);
+      const tx = 760;
+      const ty = base(tx) + 3;
+      c.fillStyle = hazed([0.12, 0.35, 0.2], 0.2);
+      c.beginPath(); c.moveTo(tx, ty - 44); c.lineTo(tx + 14, ty); c.lineTo(tx - 14, ty); c.fill();
+      for (let k = 0; k < 9; k++) { c.fillStyle = ['#ffd23f', '#ff4d4d', '#9ad8ff'][k % 3]; c.fillRect(tx - 9 + ((k * 7) % 18), ty - 6 - ((k * 13) % 34), 2.4, 2.4); }
     }
     if (line === 'farm') {
       // Farms on the hills: autumn trees in clumps, red barns (a gambrel roof) and their silos, a

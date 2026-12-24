@@ -673,14 +673,63 @@
 .hl-puff { transform-box: fill-box; transform-origin: 50% 50%; animation: hl-puff 0.5s ease-in-out infinite alternate; }
 @keyframes hl-puff { to { transform: scale(0.88, 0.84); } }
 .sc-oneeighty.hl b { font-family: "Uncial Antiqua", Georgia, serif; color: #ffe3a0; text-shadow: 0 3px 0 #3a1a00, 0 0 24px #ff7a1a; }
-/* Christmas: Santa waving, Rudolph's nose, the tree lights, the star, a bauble falling. */
+/* Christmas: the fire (its flames dancing, embers going up), the tree's lights, the star, the snow
+   outside the window, the guests, and the moments: the cat up the tree, the sleigh over the
+   village, the carollers, the kitten in the present, the dog's antlers, the kiss, the cracker, the
+   hand after a cookie, the snowball on the glass. */
 .xm-nose { animation: xm-nose 0.8s steps(1) infinite; }
 @keyframes xm-nose { 50% { opacity: 0.45; } }
 .xm-bauble i { display: block; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.25); }
 .xm-star { width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 230, 120, 0.45), transparent 60%); animation: sc-fireflicker 2.4s ease-in-out infinite alternate; }
-.fh-twinkle.xm-tree { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+.fh-twinkle.xm-tree { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
 .sc-plume.xm-puff { width: 2.4vw; height: 2.4vw; }
 .sc-oneeighty.xm b { font-family: "Mountains of Christmas", Georgia, serif; font-weight: 700; color: #fff; text-shadow: 0 3px 0 #a01a28, 0 0 24px rgba(255, 210, 120, 0.7); }
+.sc-oneeighty.xm small { color: #fff4e0; }
+.hl-fire.xm-glow { width: 44vw; height: 44vh; margin: -22vh 0 0 -22vw; background: radial-gradient(ellipse, rgba(255, 140, 50, 0.24), transparent 65%); }
+.xm-flames svg { display: block; }
+.xm-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: xm-flame 0.9s ease-in-out infinite alternate; }
+.xm-flame.b { animation-duration: 0.62s; animation-delay: -0.3s; }
+.xm-flame.c { animation-duration: 0.45s; animation-delay: -0.2s; }
+@keyframes xm-flame { 0% { transform: scale(1, 1) skewX(0); } 35% { transform: scale(0.95, 1.07) skewX(3deg); } 70% { transform: scale(1.03, 0.94) skewX(-2deg); } 100% { transform: scale(0.98, 1.04) skewX(-4deg); } }
+.xm-ember { width: 5px; height: 5px; border-radius: 50%; background: #ffc060; box-shadow: 0 0 6px 2px rgba(255, 120, 30, 0.7); opacity: 0; animation: xm-ember 3s ease-out infinite; }
+@keyframes xm-ember { 0% { opacity: 0; transform: translate(0, 0); } 12% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -22vh); } }
+.xm-snow { overflow: hidden; }
+.xm-snow::before { content: ''; position: absolute; left: -120px; right: 0; top: -240px; bottom: 0; animation: xm-fall 9s linear infinite; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='240'%3E%3Cg fill='%23fff' fill-opacity='0.85'%3E%3Ccircle cx='14' cy='20' r='2.4'/%3E%3Ccircle cx='70' cy='60' r='1.8'/%3E%3Ccircle cx='104' cy='110' r='2.8'/%3E%3Ccircle cx='40' cy='150' r='2'/%3E%3Ccircle cx='90' cy='200' r='2.4'/%3E%3Ccircle cx='20' cy='222' r='1.6'/%3E%3C/g%3E%3C/svg%3E"); }
+@keyframes xm-fall { to { transform: translate3d(120px, 240px, 0); } }
+.xm-guest svg { display: block; }
+.xm-guest { transition: opacity 0.6s; }
+.xm-guest.away { opacity: 0; }
+.xm-climb > span { display: block; transform-origin: 50% 100%; animation: xm-climb 6.4s ease-in-out forwards; }
+.xm-climb svg { display: block; }
+@keyframes xm-climb { 0% { transform: translateY(0) rotate(-80deg); opacity: 0; } 6% { opacity: 1; } 48% { transform: translateY(var(--up)) rotate(-80deg); } 54% { transform: translate(10%, var(--up)) rotate(-58deg); } 58% { transform: translate(0, var(--up)) rotate(-96deg); } 62% { transform: translate(12%, var(--up)) rotate(-54deg); } 74% { transform: translateY(var(--up)) rotate(-80deg); opacity: 1; } 86% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(0) rotate(0); opacity: 0; } }
+.xm-over { overflow: hidden; }
+.xm-over i { position: absolute; left: 0; top: 0; display: block; animation: xm-over 8.6s linear forwards; }
+.xm-over svg { display: block; }
+@keyframes xm-over { from { transform: translate(-100%, 70%); } to { transform: translate(var(--w), 10%); } }
+.xm-carol { overflow: hidden; }
+.xm-carol > span { position: absolute; left: 0; bottom: 0; display: block; animation: xm-carol 11.5s ease-in-out forwards; }
+.xm-carol svg { display: block; }
+@keyframes xm-carol { 0% { transform: translateY(100%); } 14%, 86% { transform: translateY(0); } 50% { transform: translateY(2%); } 100% { transform: translateY(100%); } }
+.xm-kitten, .xm-dog { position: relative; display: inline-block; }
+.xm-kitten > svg, .xm-dog > svg { display: block; }
+.xm-kitten b { position: absolute; left: 2.05em; top: -0.2em; font-size: 0.3em; transform: rotate(14deg); }
+.xm-dog b { position: absolute; left: 2.05em; top: -0.6em; font-size: 0.34em; }
+.xm-kiss svg { display: block; }
+.xm-lean { transform-box: fill-box; transform-origin: 50% 100%; animation: xm-lean-l 7s ease-in-out forwards; }
+.xm-lean.r { animation-name: xm-lean-r; }
+@keyframes xm-lean-l { 0% { transform: translateX(-60%); opacity: 0; } 14% { transform: translateX(0); opacity: 1; } 38%, 66% { transform: translateX(8%) rotate(7deg); } 80% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(-60%); opacity: 0; } }
+@keyframes xm-lean-r { 0% { transform: translateX(60%); opacity: 0; } 14% { transform: translateX(0); opacity: 1; } 38%, 66% { transform: translateX(-8%) rotate(-7deg); } 80% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(60%); opacity: 0; } }
+.xm-sprig { animation: xm-sprig 7s ease-in-out forwards; }
+@keyframes xm-sprig { 0%, 12% { transform: translateY(-60px); opacity: 0; } 30%, 75% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-60px); opacity: 0; } }
+.xm-crack svg { display: block; }
+.xm-half { transform-box: fill-box; animation: xm-tug-l 4.2s ease-in forwards; }
+.xm-half.r { animation-name: xm-tug-r; }
+@keyframes xm-tug-l { 0% { opacity: 0; } 8% { opacity: 1; transform: translateX(0); } 20%, 36% { transform: translateX(-3%) rotate(-2deg); } 28%, 44% { transform: translateX(0); } 54% { transform: translateX(-4%) rotate(-3deg); } 58% { transform: translateX(-40%) rotate(-24deg); opacity: 1; } 100% { transform: translateX(-60%) rotate(-30deg); opacity: 0; } }
+@keyframes xm-tug-r { 0% { opacity: 0; } 8% { opacity: 1; transform: translateX(0); } 20%, 36% { transform: translateX(3%) rotate(2deg); } 28%, 44% { transform: translateX(0); } 54% { transform: translateX(4%) rotate(3deg); } 58% { transform: translateX(40%) rotate(24deg); opacity: 1; } 100% { transform: translateX(60%) rotate(30deg); opacity: 0; } }
+.xm-sneak > span { animation-duration: 0.9s; }
+.xm-splat svg { display: block; }
+.xm-splat { transform-origin: 50% 30%; animation: xm-splat 8.8s ease-in forwards; }
+@keyframes xm-splat { 0% { transform: scale(0.2); opacity: 0; } 3% { transform: scale(1.15); opacity: 1; } 6% { transform: scale(1); } 30% { transform: translateY(4%) scale(1, 1.04); opacity: 1; } 100% { transform: translateY(70%) scale(0.9, 1.3); opacity: 0; } }
 /* Halloween: the hand clawing, the skeleton's jig, the glows, the house's windows, the bubbles. */
 .hw-claw { transform-box: fill-box; transform-origin: 50% 100%; animation: hw-claw 0.6s ease-in-out infinite alternate; }
 @keyframes hw-claw { from { transform: rotate(-8deg); } to { transform: rotate(6deg) scaleY(1.04); } }

@@ -69,6 +69,18 @@ test('random: a year-round venue (never classic or seasonal), never the one you 
   }
 });
 
+test('Christmas: a seasonal venue (never in Random), its drawn room small enough for a phone', () => {
+  const { STYLES, PICKABLE, RANDOM_FROM } = ROOM_STYLES;
+  const st = STYLES.christmas;
+  assert.ok(st && st.seasonal && st.label === 'Christmas' && st.font && st.drink);
+  assert.ok(PICKABLE.includes('christmas') && !RANDOM_FROM.includes('christmas'));
+  const art = ROOM_ART.ART.christmas;
+  assert.ok(art.scrim && art.felt && art.rim);
+  // Its stylesheet (the art and all) stays about 9 KB gzipped.
+  const gz = require('zlib').gzipSync(ROOM_STYLES.css('christmas')).length;
+  assert.ok(gz < 9.3 * 1024, `${gz} bytes gzipped`);
+});
+
 test('Hot Pot: an everyday venue (in Random, with the regular ones), its look small enough for a phone', () => {
   const { STYLES, PICKABLE, RANDOM_FROM, pickRandom } = ROOM_STYLES;
   const st = STYLES.hotpot;
