@@ -205,6 +205,13 @@
     let mode = 'gyro';
     const rawv = { rot: null, acc: null, ori: null };
     const wrap = (d) => ((d + 540) % 360) - 180;
+    // The turn rate about gravity (degrees/s). rotationRate's three rates are the phone's turning about
+    // its own x (across the screen), y (along it) and z (out of it) axes, but browsers label them
+    // differently: the standard (Chrome, Android) calls them beta, gamma, alpha; Safari (iPhone, iPad, and
+    // every browser on them, which all run on Safari's engine) calls them alpha, beta, gamma. Read the wrong ones
+    // and a phone held sideways turns its wrist's roll into left and right.
+    const SAFARI_AXES = typeof navigator !== 'undefined' && (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    const turnAbout = (r, gx, gy, gz) => (SAFARI_AXES ? r.alpha * gx + r.beta * gy + r.gamma * gz : r.beta * gx + r.gamma * gy + r.alpha * gz);
     function onMotion(e) {
       const r = e.rotationRate, a = e.accelerationIncludingGravity;
       if (!r || r.alpha == null || !a || a.x == null) return;
@@ -219,7 +226,7 @@
       const gx = imu.g[0] / n, gy = imu.g[1] / n, gz = imu.g[2] / n;
       side = gx > 0.45 ? 'one way' : gx < -0.45 ? 'other way' : side === '–' ? 'flat' : side;
       const pitch = Math.asin(clamp(gy, -1, 1)) * R2D;
-      if (Math.abs(pitch - (cal.step >= 2 ? cal.pitch0 : 0)) < FREEZE) imu.yaw += (r.beta * gx + r.gamma * gy + r.alpha * gz) * dt;
+      if (Math.abs(pitch - (cal.step >= 2 ? cal.pitch0 : 0)) < FREEZE) imu.yaw += turnAbout(r, gx, gy, gz) * dt;
       if (mode === 'gyro') update(imu.yaw, pitch, now);
     }
     function onOrient(e) {

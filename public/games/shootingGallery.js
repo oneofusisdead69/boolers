@@ -2361,6 +2361,13 @@
   // a pistol, gamma near 90°, where the Euler angles lock up and the heading spins).
   const imu = { live: false, t: 0, g: null, yaw: 0 };
   let gunSide = 'right';
+  // The turn rate about gravity (degrees/s). rotationRate's three rates are the phone's turning about
+  // its own x (across the screen), y (along it) and z (out of it) axes, but browsers label them
+  // differently: the standard (Chrome, Android) calls them beta, gamma, alpha; Safari (iPhone, iPad, and
+  // every browser on them, which all run on Safari's engine) calls them alpha, beta, gamma. Read the wrong ones
+  // and a phone held sideways turns its wrist's roll into left and right.
+  const SAFARI_AXES = typeof navigator !== 'undefined' && (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  const turnAbout = (r, gx, gy, gz) => (SAFARI_AXES ? r.alpha * gx + r.beta * gy + r.gamma * gz : r.beta * gx + r.gamma * gy + r.alpha * gz);
   function onMotion(e) {
     const r = e.rotationRate;
     const a = e.accelerationIncludingGravity;
@@ -2384,7 +2391,7 @@
     // Not while the muzzle's tipped well up or down (reloading): pointing at the ceiling, a twist
     // of the wrist is a turn about the vertical too, and would leave the crosshair somewhere else
     // when the gun comes back down. So it comes back where it was.
-    if (Math.abs(pitch - (cal.done || cal.step === 2 ? cal.pitch0 : 0)) < FREEZE_PITCH) imu.yaw += (r.beta * gx + r.gamma * gy + r.alpha * gz) * dt;
+    if (Math.abs(pitch - (cal.done || cal.step === 2 ? cal.pitch0 : 0)) < FREEZE_PITCH) imu.yaw += turnAbout(r, gx, gy, gz) * dt;
     if (!imu.live) { imu.live = true; motion.last = e; }
     point(imu.yaw, pitch, true);
   }
