@@ -24,14 +24,13 @@
       ${limbs('rgba(70,35,10,.28)', 12, 5, 9)}<circle cx="205" cy="109" r="60" fill="rgba(70,35,10,.28)"/>
       ${limbs('#8a4a1e', 10)}<circle cx="200" cy="100" r="59" fill="#8a4a1e"/>
       ${limbs('url(#b)', 0)}<circle cx="200" cy="100" r="54" fill="url(#b)"/>
-      ${limbs('rgba(255,225,170,.16)', -26, -3, -4)}<circle cx="194" cy="92" r="34" fill="rgba(255,225,170,.14)"/>
     </g>${flecks}</svg>`;
   const COOKIE_URL = `url("data:image/svg+xml,${encodeURIComponent(COOKIE_SVG.replace(/\s+/g, ' '))}")`;
 
   // ---------- Styles (this game's own) ----------
 
   const CSS = `
-  .gj-theme { text-align: center; font-size: 1.45rem; font-weight: 800; line-height: 1.2; padding: 4px 6px; }
+  .gj-theme { text-align: center; font-size: 1.3rem; font-weight: 800; line-height: 1.2; padding: 10px 12px; border-radius: 14px; background: var(--card); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
   .gj-theme small { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
   .gj-pad { position: relative; width: 100%; max-width: 440px; margin: 0 auto; aspect-ratio: 1; border-radius: 20px;
     background: ${COOKIE_URL} center / 100% 100% no-repeat, radial-gradient(ellipse at 50% 40%, #f6ebd3, #e7d4ad);
@@ -78,6 +77,9 @@
 
   /* ----- The TV: a cosy bakery ----- */
   #tv-center:has(.gj-kitchen) { width: 60rem; }
+  .tv-game:has(.gj-kitchen) { grid-template-columns: minmax(0, 1fr) 13rem; }
+  .tv-wide:has(.gj-kitchen) { grid-template-columns: 15rem minmax(0, 1fr); }
+  .tv-wide:has(.gj-kitchen) > * { min-width: 0; }
   #tv-center > .gj-turn { display: none; }
   #tv-left:has(.gj-card) { width: 320px; }
   .gj-kitchen { position: relative; border-radius: 2rem; padding: 3.2rem 2.4rem 2.6rem; overflow: hidden; color: #4a2a14;
@@ -141,10 +143,12 @@
 
   // ---------- Helpers ----------
 
-  const who = (id) => (id === PB.state.me && !PB.passAndPlay ? 'you' : esc(name(id)));
-  const names = (ids) => ids.map((id) => esc(name(id))).join(' & ');
+  // Names in a sentence: everyone's own (PB.name says "You" for yourself).
+  const realName = (id) => PB.state.players.find((p) => p.id === id)?.name ?? '???';
+  const names = (ids) => ids.map((id) => esc(realName(id))).join(' & ');
   const stars = (n) => (n ? `<span class="gj-stars">${'★'.repeat(n)}</span>` : '<span class="gj-stars"><span class="none">no votes</span></span>');
-  const cols = (n) => (n <= 2 ? 2 : n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 3 : 4);
+  // How many cookies across the tray: big enough to judge on a phone; one row of up to four on the TV.
+  const cols = (n, tv) => (tv ? (n <= 4 ? Math.max(2, n) : n <= 6 ? 3 : 4) : n <= 4 ? 2 : 3);
   const xmas = (s) => /christmas/.test(`${s.look || ''} ${s.style || ''}`);
   const moveOn = (s, label) => (s.isHost && !PB.passAndPlay ? `<button class="link" data-act="moveOn" data-confirm="Move on without the stragglers?">${label}</button>` : '');
   const themeBox = (g) => `<div class="gj-theme"><small>Round ${g.round} of ${g.rounds} · the theme</small>${esc(g.theme)}</div>`;
@@ -169,7 +173,7 @@
       ${lost ? `<span class="gj-tag">🍺 drinks ${g.sips}</span>` : ''}</div>`;
   }
 
-  const tray = (s, list, opts) => `<div class="gj-tray"><div class="gj-paper" style="--cols:${cols(list.length)}">${list.map((c) => spot(s, c, opts)).join('')}</div></div>`;
+  const tray = (s, list, opts = {}) => `<div class="gj-tray"><div class="gj-paper" style="--cols:${cols(list.length, opts.tv)}">${list.map((c) => spot(s, c, opts)).join('')}</div></div>`;
 
   // ---------- The pad ----------
 
@@ -382,7 +386,7 @@
     const g = s.game;
     const key = `${g.round}:${s.me}`;
     if (pad.key !== key) Object.assign(pad, { items: [], key, sentImage: null, tool: 'pipe' });
-    const top = `<div class="turn">🍪 Decorate your gingerbread<span>${g.onePhone ? `${esc(name(s.me))}’s turn · ` : ''}${PB.timer()}</span></div>${themeBox(g)}`;
+    const top = `<div class="turn">🍪 Decorate your gingerbread<span>${g.onePhone ? `${esc(realName(s.me))}’s turn ` : ''}${PB.timer()}</span></div>${themeBox(g)}`;
     if (g.sent || g.timedOut) {
       return `${top}
         <div class="card gj-sent">${g.sent ? `${cookie(pad.sentImage)}<p>✓ In the oven. Lovely work.</p>` : '<p>⏱ Out of time: no cookie this round.</p>'}</div>
@@ -413,7 +417,7 @@
     const note = g.canVote
       ? `${g.myVote !== null ? 'Voted! Tap another to change your mind.' : 'Tap your favourite (not your own)'} ${PB.timer()}`
       : 'Everyone’s judging…';
-    return `<div class="turn">⚖️ Judging<span>${g.onePhone ? `${esc(name(s.me))}’s vote` : note}</span></div>
+    return `<div class="turn">⚖️ Judging<span>${g.onePhone ? `${esc(realName(s.me))}’s vote` : note}</span></div>
       ${themeBox(g)}
       ${tray(s, g.cookies)}
       ${g.onePhone ? `<p class="center muted">${note}</p>` : ''}
@@ -458,9 +462,9 @@
       <li>${PB.avatar(p.id)}<span class="name">${esc(p.name)}</span><span class="count">${g.points[p.id] || 0}</span></li>`).join('')}</ul></div>`;
   }
 
-  function bestTray(s) {
+  function bestTray(s, tv = false) {
     const g = s.game;
-    return `<div class="gj-tray gj-best"><div class="gj-paper" style="--cols:${cols(g.best.length)}">${g.best.map((b) => `
+    return `<div class="gj-tray gj-best"><div class="gj-paper" style="--cols:${cols(g.best.length, tv)}">${g.best.map((b) => `
       <div class="gj-spot ${g.champions.includes(b.id) ? 'won' : ''}">
         ${cookie(b.image, `${name(b.id)}'s best cookie`)}
         <span class="gj-who">${PB.avatar(b.id, 'sm')}<span>${esc(name(b.id))}</span></span>
@@ -474,7 +478,7 @@
     const c = g.champions;
     return `<div class="drink win"><div class="big">👑 ${c.length ? names(c) : 'Nobody'}</div>
         <div class="sips">${c.length > 1 ? 'share the title of Bake-off champions' : c.length ? 'is the Bake-off champion' : 'won: the judges were not impressed'}</div></div>
-      <h2 class="center">Everyone’s best cookie</h2>
+      <div class="gj-theme">Everyone’s best cookie</div>
       ${bestTray(s)}
       ${points(s)}
       ${PB.feed(3)}`;
@@ -510,7 +514,7 @@
       card = `<small>Bake-off champion</small><div class="gj-champ">👑 ${g.champions.length ? names(g.champions) : 'Nobody'}</div>
         <ol>${board.map((p) => `<li>${esc(p.name)}: ${PB.plural(g.points[p.id] || 0, 'vote')}</li>`).join('')}</ol>`;
       sign = 'Everyone’s best cookie';
-      middle = bestTray(s);
+      middle = bestTray(s, true);
     }
     const turn = { decorate: '🍪 Decorate your gingerbread', judge: '⚖️ Judging', reveal: '⭐ The results', over: '👑 The Bake-off champion' }[s.phase] || '';
     return `<div class="turn gj-turn">${turn}</div>
