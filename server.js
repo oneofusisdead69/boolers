@@ -100,12 +100,13 @@ app.get('/shared/bundle.js', (req, res) => {
   res.type('application/javascript').send(bundles[id]);
 });
 
-// A Big Tom drawing, once the final vote has started: each phone fetches it once (and caches it)
-// instead of every drawing riding along with every update.
+// A drawing (Big Tom's final, Gingerbread Judge's cookies), once it's up for everyone to see: each
+// phone fetches it once (and caches it) instead of every drawing riding along with every update.
+// The game says which drawing that is (its drawing(room, key, i)), or none.
 app.get('/drawing/:code/:key/:i', (req, res) => {
-  const g = rooms.get(String(req.params.code).toUpperCase())?.game;
-  const ready = g?.type === 'bigTom' && (g.phase === 'finalVote' || g.phase === 'final') && g.drawingKey === req.params.key;
-  const image = ready && g.drawings[g.finalOrder[Number(req.params.i)]];
+  const room = rooms.get(String(req.params.code).toUpperCase());
+  const game = room?.game && GAMES[room.game.type];
+  const image = game?.drawing?.(room, String(req.params.key), String(req.params.i));
   const match = typeof image === 'string' && image.match(/^data:image\/png;base64,(.+)$/);
   if (!match) return res.status(404).end();
   res.set('Cache-Control', 'private, max-age=3600').type('image/png').send(Buffer.from(match[1], 'base64'));
