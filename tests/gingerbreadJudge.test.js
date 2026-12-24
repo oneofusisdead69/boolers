@@ -6,7 +6,6 @@ const game = require('../games/gingerbreadJudge');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const ids = (t) => t.room.players.map((p) => p.id);
-const idx = (id) => Number(id.slice(1));
 
 // Everyone sends a cookie.
 function bakeAll(t, except = []) {
@@ -300,12 +299,11 @@ test('a player leaving: nobody waits on them', () => {
   t.disconnect(2);
   assert.strictEqual(g.phase, 'reveal', "p2's vote isn't waited for");
   assert.ok(!g.result.blank.includes('p3'), "who's gone doesn't drink");
-  // The winner leaves before handing out: on to the host.
-  const winner = g.result.winners[0];
-  if (winner) {
-    t.disconnect(idx(winner));
-    assert.deepStrictEqual(game.waitingOn(t.room), [t.room.hostId]);
-  }
+  // p1 and p2 tied on top, but p2's gone: only p1 hands out. Then p1 leaves too: on to the host.
+  assert.deepStrictEqual(g.result.winners.sort(), ['p1', 'p2']);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p1']);
+  t.disconnect(1);
+  assert.deepStrictEqual(game.waitingOn(t.room), [t.room.hostId]);
   t.cleanup();
 });
 
