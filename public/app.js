@@ -407,16 +407,19 @@ function renderHome() {
       </div>
       <div class="pass-play" data-pp-list="bool">
         <a class="btn-link" href="/play/local.html?game=slevens">🎲 Slevens</a>
+        <a class="btn-link" href="/play/local.html?game=naughtyOrNice">🎅 Naughty or Nice</a>
         <a class="btn-link" href="/play/local.html?game=madMax">🃏 Mad Max</a>
         <a class="btn-link" href="/play/local.html?game=rideTheBus">🚌 Ride the Bus</a>
         <a class="btn-link" href="/play/local.html?game=kingsCup">👑 Kings Cup</a>
         <a class="btn-link" href="/play/local.html?game=liarsDice">🤥 Liar's Dice</a>
         <a class="btn-link" href="/play/local.html?game=shotPoker">☠️ Shot Poker</a>
         <a class="btn-link" href="/play/local.html?game=horseRace">🏇 Horse Race</a>
+        <a class="btn-link" href="/play/local.html?game=sleighRace">🛷 Sleigh Race</a>
         <a class="btn-link" href="/play/local.html?game=aceRace">♠️ Ace Race</a>
         <a class="btn-link" href="/play/local.html?game=boatRace">🚣 Boat Race</a>
         <a class="btn-link" href="/play/local.html?game=beerPong">🏓 Beer Pong</a>
         <a class="btn-link" href="/play/local.html?game=quarters">🪙 Quarters</a>
+        <a class="btn-link" href="/play/local.html?game=gingerbreadJudge">🍪 Gingerbread Judge</a>
       </div>
     </div>
     <div class="spacer"></div>

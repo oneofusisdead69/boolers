@@ -20,12 +20,12 @@ const { shuffle, pick } = require('../lib/random');
 const { optionValues } = require('../lib/options');
 const { isActive } = require('../lib/turns');
 const { NORMAL, NSFW, DRAW_NORMAL, DRAW_NSFW } = require('../lib/bigTomQuestions');
+const drawing = require('../lib/drawing');
 
 const VOTE_MS = 30 * 1000;
 const FINAL_VOTE_MS = 45 * 1000;
 const ROUNDS = 3;
-const MAX_IMAGE = 300 * 1000; // characters of a PNG data URL
-const isImage = (s) => typeof s === 'string' && s.length <= MAX_IMAGE && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(s);
+const { isImage } = drawing; // a PNG data URL, not too big (lib/drawing.js)
 const clean = (s, max) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const BIG_TOM = 'bigtom'; // the author of questions nobody wrote
 
@@ -239,7 +239,7 @@ function startFinalVote(room, ctx) {
   // Drawings are shown in a random order, without names, until the reveal.
   g.finalOrder = shuffle(Object.keys(g.drawings));
   // Drawings are fetched once as images (server.js /drawing/…) rather than sent with every update.
-  g.drawingKey = Math.random().toString(36).slice(2, 10);
+  g.drawingKey = drawing.newKey();
   g.phase = 'finalVote';
   if (g.finalOrder.length < 2) return finalReveal(room, ctx);
   ctx.setTimer(room, FINAL_VOTE_MS, () => finalReveal(room, ctx));
@@ -351,52 +351,14 @@ function botScore(text) {
 
 const W = 96;
 const H = 72;
-const CRC = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc32 = (bytes) => {
-  let c = 0xffffffff;
-  for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
-const chunk = (type, data) => {
-  const body = [...type].map((ch) => ch.charCodeAt(0)).concat(data);
-  return [...u32(data.length), ...body, ...u32(crc32(body))];
-};
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function base64(bytes) {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const [a, b = 0, c = 0] = [bytes[i], bytes[i + 1], bytes[i + 2]];
-    const n = (a << 16) | (b << 8) | c;
-    out += B64[n >> 18] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? B64[n & 63] : '=');
-  }
-  return out;
-}
-
-// Black ink on white: pixels[y][x] is true where there's ink.
+// Black ink on white: pixels[y][x] is true where there's ink. (1-bit greyscale: 1 is white.)
 function png(pixels) {
-  const rowBytes = W / 8;
-  const raw = [];
-  for (let y = 0; y < H; y++) {
-    raw.push(0); // no filter
-    for (let x = 0; x < rowBytes; x++) {
-      let byte = 0;
-      for (let bit = 0; bit < 8; bit++) if (!pixels[y][x * 8 + bit]) byte |= 0x80 >> bit; // 1 is white
-      raw.push(byte);
-    }
-  }
-  // zlib with one uncompressed block (it's small), and its Adler-32.
-  let s1 = 1;
-  let s2 = 0;
-  for (const b of raw) { s1 = (s1 + b) % 65521; s2 = (s2 + s1) % 65521; }
-  const zlib = [0x78, 0x01, 0x01, raw.length & 255, raw.length >> 8, ~raw.length & 255, (~raw.length >> 8) & 255, ...raw, ...u32(((s2 << 16) | s1) >>> 0)];
-  const ihdr = [...u32(W), ...u32(H), 1, 0, 0, 0, 0]; // 1-bit greyscale
-  const bytes = [137, 80, 78, 71, 13, 10, 26, 10, ...chunk('IHDR', ihdr), ...chunk('IDAT', zlib), ...chunk('IEND', [])];
-  return `data:image/png;base64,${base64(bytes)}`;
+  const rows = pixels.map((line) => Array.from({ length: W / 8 }, (_, x) => {
+    let byte = 0;
+    for (let bit = 0; bit < 8; bit++) if (!line[x * 8 + bit]) byte |= 0x80 >> bit;
+    return byte;
+  }));
+  return drawing.png({ width: W, height: H, bitDepth: 1, colorType: 0, rows });
 }
 
 // Good bots draw a little face and a doodle; bad ones just scribble.
@@ -694,6 +656,13 @@ module.exports = {
         of: ctx.connectedPlayers(room).length,
       } : null,
     };
+  },
+
+  // Drawing i of the final, for server.js /drawing/… (once the vote has started; key: this final's).
+  drawing(room, key, i) {
+    const g = room.game;
+    const ready = (g.phase === 'finalVote' || g.phase === 'final') && g.drawingKey === key;
+    return (ready && g.drawings[g.finalOrder[Number(i)]]) || null;
   },
 
   BIG_TOM,

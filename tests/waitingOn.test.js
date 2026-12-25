@@ -18,6 +18,7 @@ const OPTIONAL = {
   rideTheBus: ['play'], // anyone holding a match plays it on the pyramid
   madMax: ['join'], // anyone with cards may pile into a war
   horseRace: ['ride'], // jockeys tap while the race runs itself
+  sleighRace: ['tap', 'drop'], // riders tap and drop presents while the race runs itself
   shotPoker: ['paid'], // a tab is paid straight away, though only the next deal waits for it
   boatRace: ['cheer'], // bots cheer from the side
   trackRacing: ['honk', 'car'], // a toot mid-race; picking a car on the grid
@@ -31,6 +32,7 @@ const VARIANTS = {
   darts: [{ mode: 501 }, { mode: 'cricket' }],
   rideTheBus: [{ bluff: true }],
   horseRace: [{ jockey: true }],
+  sleighRace: [{ jockey: false }],
   aceRace: [{ speed: 'manual' }],
   liarsDice: [{ loseDice: false }],
 };

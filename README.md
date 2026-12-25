@@ -6,6 +6,8 @@ Phone-only party drinking games. One person creates a room on their phone, and e
 | Game | Status |
 |---|---|
 | Big Tom (Quiplash but worse) | ✅ Playable |
+| Gingerbread Judge (Christmas bake-off: ice a gingerbread person to the theme, vote; fewest votes drink) | ✅ Playable |
+| Naughty or Nice (Christmas "most likely to": secret votes, the Naughty list drinks, the Nice list hands out) | ✅ Playable |
 | Slevens (7-Eleven Doubles) | ✅ Playable |
 | Mad Max | ✅ Playable |
 | Ride the Bus | ✅ Playable |
@@ -13,6 +15,7 @@ Phone-only party drinking games. One person creates a room on their phone, and e
 | Liar's Dice | ✅ Playable |
 | Shot Poker | ✅ Playable |
 | Horse Race | ✅ Playable |
+| Sleigh Race (reindeer sleighs over the rooftops: tap to fly, drop presents down chimneys) | ✅ Playable |
 | Ace Race | ✅ Playable |
 | Darts (drinking darts, 301/501, around the clock, cricket) | ✅ Playable |
 | Bool Jeopardy (trivia board, buzz in; wrong answers go on your tab) | ✅ Playable |
