@@ -620,7 +620,7 @@ function renderLobby() {
     ${host && s.players.some((p) => p.total || p.finished)
       ? '<button class="secondary" data-cmd="recap" data-open="true">🏁 Wrap up the night</button>' : ''}
     ${host && Trip.isOn()
-      ? '<button id="trip-start">🏆 Start the tournament</button>'
+      ? `<button id="trip-start">${Trip.label().icon} Start the ${Trip.label().name}</button>`
       : host
       ? `<button id="start" ${canStart ? '' : 'disabled'}>${canStart ? 'Start game' : `Need ${PB.plural(game.minPlayers - online, 'more player')}`}</button>`
       : `<p class="center muted">Waiting for ${PB.esc(PB.name(s.hostId))} to start…</p>`}

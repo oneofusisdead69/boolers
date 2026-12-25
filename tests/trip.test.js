@@ -117,3 +117,47 @@ test('players who leave never hold up a trip', () => {
   assert.strictEqual(isDone({ type: 'bigTom', phase: 'final', give: { from: 'p0' } }, away), true);
   assert.strictEqual(isDone({ type: 'liarsDice', phase: 'reveal', round: 10, loseDice: false }), true);
 });
+
+test('the Holiday Playlist only plays the Christmas games, each once before any comes round again', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const xmas = {
+    naughtyOrNice: { id: 'naughtyOrNice', name: 'Naughty or Nice', minPlayers: 2, holiday: 'christmas' },
+    sleighRace: { id: 'sleighRace', name: 'Sleigh Race', minPlayers: 2, holiday: 'christmas' },
+    gingerbreadJudge: { id: 'gingerbreadJudge', name: 'Gingerbread Judge', minPlayers: 2, holiday: 'christmas' },
+  };
+  Object.assign(games, xmas);
+  try {
+    const { room, trips, log } = setup();
+    trips.start(room, { stops: 6, mode: 'vote', playlist: 'christmas' });
+    assert.strictEqual(trips.view(room, 'p0').playlist, 'christmas');
+    for (let stop = 0; stop < 6; stop++) {
+      const v = trips.view(room, 'p0');
+      // One game left to choose from: no vote, it's simply next.
+      const offered = v.phase === 'next' ? [v.nextGame] : v.options;
+      assert.ok(offered.length >= 1);
+      for (const id of offered) assert.ok(id in xmas, `${id} isn't a Christmas game`);
+      if (stop < 3) for (const id of offered) assert.ok(!log.started.includes(id), 'each once before any repeat');
+      if (v.phase === 'voting') {
+        trips.vote(room, 'p0', v.options[0]);
+        trips.vote(room, 'p1', v.options[0]);
+      }
+      t.mock.timers.tick(5000); // the reveal
+      room.game.phase = 'over';
+      trips.check(room);
+      t.mock.timers.tick(8000); // moves on by itself
+    }
+    assert.strictEqual(log.started.length, 6);
+    assert.deepStrictEqual([...new Set(log.started.slice(0, 3))].sort(), Object.keys(xmas).sort());
+    assert.strictEqual(log.finished, 1);
+  } finally {
+    for (const id of Object.keys(xmas)) delete games[id];
+  }
+});
+
+test('a Holiday Playlist with an unknown holiday is an ordinary tournament', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, trips } = setup();
+  trips.start(room, { stops: 3, mode: 'vote', playlist: 'toString' });
+  assert.strictEqual(trips.view(room, 'p0').playlist, null);
+  assert.strictEqual(trips.view(room, 'p0').options.length, 3);
+});

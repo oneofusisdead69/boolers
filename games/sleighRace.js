@@ -300,6 +300,7 @@ module.exports = {
   bestWithTv: true,
   order: 9.6, // next to Track Racing
   menu: 'notBool', // in the (Not) Bool Games menu: points only, nothing to drink
+  holiday: 'christmas', // on the Holiday Playlist (lib/trip.js)
   options: [
     { id: 'rounds', label: 'Rounds', default: 3, choices: [3, 5].map((n) => ({ value: n, label: `${n}` })) },
     {

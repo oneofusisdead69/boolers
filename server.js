@@ -514,7 +514,7 @@ const BUILD = (() => {
 })();
 
 // menu: 'bool' (the drinking games) or 'notBool' (group games that aren't about drinking).
-const GAME_LIST = Object.values(GAMES).map(({ id, name, description, minPlayers, rules = [], bestWithTv = false, menu = 'bool', lobbyPanel = false }) => ({ id, name, description, minPlayers, rules, bestWithTv, menu, lobbyPanel }));
+const GAME_LIST = Object.values(GAMES).map(({ id, name, description, minPlayers, rules = [], bestWithTv = false, menu = 'bool', lobbyPanel = false, holiday = null }) => ({ id, name, description, minPlayers, rules, bestWithTv, menu, lobbyPanel, holiday }));
 
 // Aim Lab pairs (public/aim-lab.html): a screen's code -> its socket. A phone with the code
 // sends its aim and shots straight through to that screen; nothing is kept.
@@ -725,10 +725,11 @@ io.on('connection', (socket) => {
   });
 
   // Around the World: the host sets the number of stops and how the next game is picked.
-  on('startTrip', ({ stops, mode } = {}) => {
+  // A Holiday Playlist is the same with only that holiday's games (3 or 6: each once or twice).
+  on('startTrip', ({ stops, mode, playlist } = {}) => {
     if (!hostOnly() || room.game) return;
-    stops = [3, 5, 8].includes(Number(stops)) ? Number(stops) : 5;
-    trips.start(room, { stops, mode: mode === 'random' ? 'random' : 'vote' });
+    stops = [3, 5, 6, 8].includes(Number(stops)) ? Number(stops) : playlist ? 3 : 5;
+    trips.start(room, { stops, mode: mode === 'random' ? 'random' : 'vote', playlist });
     broadcast(room);
   });
   on('tripVote', ({ gameId } = {}) => {

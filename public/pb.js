@@ -517,7 +517,7 @@
       const s = PB.state;
       const host = !s.isHost ? ''
         : s.trip ? `<button class="${className}" data-cmd="endGame" data-confirm="Skip the rest of this game and go to the next one?">Skip this game</button>
-          <button class="${className}" data-cmd="endTrip" data-confirm="End the tournament for everyone?">End tournament</button>`
+          <button class="${className}" data-cmd="endTrip" data-confirm="End the ${s.trip.playlist ? 'Holiday Playlist' : 'tournament'} for everyone?">End ${s.trip.playlist ? 'playlist' : 'tournament'}</button>`
         : `<button class="${className}" data-cmd="endGame" data-confirm="End the game for everyone?">End game</button>`;
       const all = `${host}${PB.leaveButton(className)}`;
       // In a tight header (Slevens) they fold into one small "Exit" menu.

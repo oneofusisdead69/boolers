@@ -228,6 +228,7 @@ module.exports = {
   minPlayers: 3,
   order: 1.5,
   menu: 'bool',
+  holiday: 'christmas', // on the Holiday Playlist (lib/trip.js)
   options: [
     { id: 'rounds', label: 'Rounds', default: 10, choices: [5, 10, 15].map((n) => ({ value: n, label: `${n}` })) },
     { id: 'nice', label: 'Nice rounds 😇', default: 'some', choices: [{ value: 'none', label: 'None' }, { value: 'some', label: 'Now and then' }, { value: 'lots', label: 'Lots' }] },
