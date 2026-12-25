@@ -1,16 +1,17 @@
 // Screens for Sleigh Race. Server logic: games/sleighRace.js
-// The race is one SVG scene: the night sky (stars, the moon), snowy hills, and the village's
-// rooftops with the race's glowing chimneys, scrolling sideways under the sleighs. While the race
-// runs the screen isn't redrawn: every frame moves the camera, the strips (the hills slower, for
-// depth) and the sleighs, which run on smoothly between the server's updates as in Horse Race.
-// The TV's camera follows the leader; a rider's phone follows their own sleigh, with a big tap
-// area to urge the reindeer on and the Drop button, lit when they're over a chimney. Points only
-// (a (Not) Bool game): between races the screens show what everyone scored and the championship,
-// and the TV's sidebar shows the championship (tvBoard).
+// A Flappy-Bird-style course over the snowy village at night, drawn on a canvas: the sky (stars,
+// the moon), far hills, the rooftops scrolling past below, and the obstacles (chimneys and houses
+// rising, icicles and storm clouds hanging). A flier's phone runs their own sleigh's flying here
+// (tap anywhere to lift; gravity pulls it down), checks for crashes against the course the server
+// sent, and sends its height a few times a second and a crash when it hits something. Everyone
+// else's sleigh is drawn from the heights the server relays (the 'cars' signal), a moment behind
+// so they move smoothly. How far along the course everyone is depends only on the time since the
+// start (distanceAt, the server's), so all the sleighs flying are side by side. The TV is the
+// spectator's view: every sleigh, who's out, how far, and how fast it's getting.
+// Points only (a (Not) Bool game): between rounds the screens show everyone's places and the
+// championship, and the TV's sidebar shows the championship (tvBoard).
 (() => {
   const { esc, name } = PB;
-  let SLEIGHS = [];
-  const sleigh = (id) => SLEIGHS.find((x) => x.id === id);
 
   // ---------- Art ----------
   // A reindeer, side on and facing right, flying (its legs gallop while racing), drawn round
@@ -65,631 +66,613 @@
       <path d="M -15 8.4 L 14 8.4 Q 20 8.4 20.4 3.6 Q 20.4 0.8 17.6 1.6" stroke="${gold}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
   }
 
-  // A sleigh's colour: its player's; a rival's, its own.
-  function colorOf(g, id) {
-    const pid = g.owner?.[id];
-    if (pid) return PB.look(pid).color;
-    return SLEIGHS.find((x) => x.id === id)?.base || '#d8343f';
+
+  // ---------- The course (the same rules as the server's) ----------
+  const P = () => PB.state.game.physics;
+  function distanceAt(t, ph = P()) {
+    if (t <= 0) return 0;
+    return t < ph.T_TOP ? (ph.V0 / ph.ACCEL) * (Math.exp(ph.ACCEL * t) - 1) : ph.X_TOP + (t - ph.T_TOP) * ph.VMAX;
+  }
+  const speedAt = (x, ph = P()) => Math.min(ph.VMAX, ph.V0 + ph.ACCEL * x);
+  function crashed(obs, x, y, ph = P()) {
+    if (y - ph.HIT.h < 0 || y + ph.HIT.h > ph.GROUND) return true;
+    for (const [ox, top, gap] of obs) {
+      if (ox > x + ph.HIT.w) break;
+      if (ox + ph.WIDTH < x - ph.HIT.w) continue;
+      if (y - ph.HIT.h < top || y + ph.HIT.h > top + gap) return true;
+    }
+    return false;
+  }
+  const metres = (x) => `${Math.round(x * 10)} m`;
+  const plain = (id) => PB.state.players?.find((p) => p.id === id)?.name ?? name(id);
+  const who = (id) => esc(plain(id));
+  const colorOf = (id) => PB.look(id).color;
+
+  // A sleigh drawing in a player's colour, as an image for the canvas (made once a colour).
+  const SPRITE_BOX = [-18, -21, 88, 32]; // the drawing's viewBox
+  const sprites = {};
+  function sprite(color) {
+    if (sprites[color]) return sprites[color];
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SPRITE_BOX.join(' ')}" width="352" height="128">${sleighSvg({ color, coat: 'brown', glow: true })}</svg>`)}`;
+    sprites[color] = img;
+    return img;
+  }
+  const chip = (id) => `<span class="sl-chip"><svg viewBox="${SPRITE_BOX.join(' ')}">${sleighSvg({ color: colorOf(id), coat: 'brown', glow: true })}</svg></span>`;
+
+  // ---------- Everyone else's heights (relayed by the server) ----------
+  const DELAY = 140; // drawn this far behind, to move smoothly between updates
+  const remote = { round: null, samples: {}, crashAt: {} }; // id -> [{ at, y }], id -> when we saw them crash
+  function heard(d) {
+    if (remote.round !== d.sleighs) { remote.round = d.sleighs; remote.samples = {}; remote.crashAt = {}; }
+    const at = performance.now();
+    for (const [id, y] of Object.entries(d.y || {})) {
+      const list = (remote.samples[id] ||= []);
+      list.push({ at, y });
+      if (list.length > 30) list.shift();
+    }
+    for (const id of Object.keys(d.crash || {})) remote.crashAt[id] ??= at;
+  }
+  function remoteY(id, fallback) {
+    const list = remote.samples[id];
+    if (!list?.length) return fallback;
+    const t = performance.now() - DELAY;
+    for (let i = list.length - 1; i > 0; i--) {
+      const a = list[i - 1];
+      const b = list[i];
+      if (a.at <= t) return t >= b.at ? b.y : a.y + ((b.y - a.y) * (t - a.at)) / Math.max(1, b.at - a.at);
+    }
+    return list[0].y;
   }
 
-  // The sleigh in lists: a small drawing and its number in its colour.
-  const chip = (h) => `<span class="sr-chip"><svg viewBox="-18 -21 88 32">${sleighSvg(h)}</svg><b style="color:${h.color}">${h.id}</b></span>`;
-
-  // ---------- Scene geometry ----------
-  const W = 480;
-  const H = 270;
-  const SCALE = 1100; // pixels a leg
-  const VIEW = W / SCALE; // legs across the screen
-  const laneY = (i) => 44 + i * 25;
-  const ROOF = 206; // where the rooftops start (roughly)
-  const SPRITE = 0.74; // the sleigh drawings' scale in the scene
-  const HILLS = 0.3; // the hills move this much as fast as the rooftops
-
-  // The same village every time for a race (and different next race).
-  function seeded(seed) {
-    let x = (seed * 9301 + 49297) % 233280;
-    return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; };
+  // ---------- This phone's flight ----------
+  const STEP = 1 / 60;
+  const SEND_MS = 100;
+  const me = { key: null, y: 0, vy: 0, t: 0, alive: false, flap: false, crashX: null, crashAt: 0, sent: 0, tilt: 0 };
+  const flightKey = (s) => `${s.game.round}:${s.game.startAt}`;
+  const flying = (s) => !PB.isTV && (s.phase === 'countdown' || s.phase === 'flying') && s.game.fliers.includes(s.me) && (s.game.mode !== 'turns' || s.game.flier === s.me);
+  function resetFlight(s) {
+    Object.assign(me, { key: flightKey(s), y: s.game.physics.START_Y, vy: 0, t: 0, alive: true, flap: false, crashX: null, crashAt: 0, sent: 0, tilt: 0 });
   }
-
-  function village(g) {
-    const rand = seeded(g.race * 7 + 3);
-    const end = g.length * SCALE + W * 1.5;
-    const walls = ['#2b2340', '#34263f', '#3b2a33', '#263048', '#2f2b3a'];
-    let out = '';
-    for (let x = -W; x < end;) {
-      const w = 34 + rand() * 30;
-      const h = 30 + rand() * 30;
-      const top = H - h;
-      const roofH = 10 + rand() * 10;
-      const wall = walls[Math.floor(rand() * walls.length)];
-      out += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${wall}"/>`;
-      out += `<path d="M ${(x - 3).toFixed(1)} ${top.toFixed(1)} L ${(x + w / 2).toFixed(1)} ${(top - roofH).toFixed(1)} L ${(x + w + 3).toFixed(1)} ${top.toFixed(1)} Z" fill="#1d1a2c"/>`;
-      out += `<path d="M ${(x - 3).toFixed(1)} ${top.toFixed(1)} L ${(x + w / 2).toFixed(1)} ${(top - roofH).toFixed(1)} L ${(x + w + 3).toFixed(1)} ${top.toFixed(1)} L ${(x + w).toFixed(1)} ${(top + 2.5).toFixed(1)} L ${(x + w / 2).toFixed(1)} ${(top - roofH + 4).toFixed(1)} L ${x.toFixed(1)} ${(top + 2.5).toFixed(1)} Z" fill="#eef3fb"/>`;
-      const cols = Math.max(1, Math.floor(w / 14));
-      for (let k = 0; k < cols; k++) {
-        if (rand() < 0.3) continue;
-        const wx = x + (w / cols) * k + (w / cols) / 2 - 3;
-        out += `<rect x="${wx.toFixed(1)}" y="${(top + 8).toFixed(1)}" width="6" height="7" rx="1" fill="${rand() < 0.7 ? '#ffd27a' : '#ff9f5a'}" opacity="0.9"/>`;
+  function flap() {
+    if (!me.alive) return;
+    me.flap = true;
+    navigator.vibrate?.(5);
+  }
+  // Moves this phone's sleigh on to time `t` (seconds since the start), a fixed step at a time.
+  function fly(s, t) {
+    const g = s.game;
+    const ph = g.physics;
+    if (!me.alive) return;
+    if (t <= 0) { me.y = ph.START_Y + Math.sin(performance.now() / 300) * 0.01; return; }
+    if (me.t === 0) me.vy = ph.FLAP * 0.6; // a little lift as they go
+    while (me.t + STEP <= t) {
+      me.t += STEP;
+      if (me.flap) { me.vy = ph.FLAP; me.flap = false; }
+      me.vy = Math.min(ph.MAX_FALL, me.vy + ph.GRAVITY * STEP);
+      me.y += me.vy * STEP;
+      const x = distanceAt(me.t, ph);
+      if (crashed(g.obstacles, x, me.y, ph)) {
+        me.alive = false;
+        me.crashX = x;
+        me.crashAt = performance.now();
+        navigator.vibrate?.([80, 40, 80]);
+        PB.act('crash', { x: Math.round(x * 1000) / 1000 });
+        return;
       }
-      if (rand() < 0.35) out += `<rect x="${(x + w * 0.72).toFixed(1)}" y="${(top - roofH * 0.7).toFixed(1)}" width="4" height="${(roofH * 0.6).toFixed(1)}" fill="#1d1a2c"/>`;
-      x += w + 4 + rand() * 10;
     }
-    return out;
-  }
-
-  // The race's chimneys: tall brick stacks, glowing, a faint beam of light going up so you can see
-  // when a sleigh is over one. Chimneys this phone's sleigh has done go dark.
-  function chimneysSvg(g, mine) {
-    const done = mine ? g.dropped[mine] || [] : [];
-    return g.chimneys.map((c, i) => {
-      const x = c * SCALE;
-      return `<g class="sr-chimney ${done.includes(i) ? 'done' : ''}" data-ch="${i}">
-        <rect class="sr-beam" x="${(x - g.window * SCALE).toFixed(1)}" y="20" width="${(2 * g.window * SCALE).toFixed(1)}" height="${ROOF - 24}" fill="url(#sr-beam)"/>
-        <circle class="sr-halo" cx="${x.toFixed(1)}" cy="${ROOF - 14}" r="18" fill="url(#sr-halo)"/>
-        <rect x="${(x - 6).toFixed(1)}" y="${ROOF - 14}" width="12" height="30" fill="#8a3a2a"/>
-        <rect x="${(x - 7.5).toFixed(1)}" y="${ROOF - 16}" width="15" height="4" fill="#a24a36"/>
-        <path d="M ${(x - 7.5).toFixed(1)} ${ROOF - 16} q 7.5 -4 15 0 Z" fill="#f4f8ff"/>
-        <path d="M ${(x - 6).toFixed(1)} ${ROOF - 6} h 12 M ${(x - 6).toFixed(1)} ${ROOF + 2} h 12 M ${x.toFixed(1)} ${ROOF - 12} v 6 M ${(x - 3).toFixed(1)} ${ROOF - 6} v 8 M ${(x + 3).toFixed(1)} ${ROOF + 2} v 8" stroke="#5e2418" stroke-width="0.8"/>
-        <ellipse class="sr-mouth" cx="${x.toFixed(1)}" cy="${ROOF - 14}" rx="5" ry="1.4" fill="#ffcf6a"/>
-      </g>`;
-    }).join('');
-  }
-
-  // Snowy hills far off, with a few pines.
-  function hills(g) {
-    const rand = seeded(g.race * 13 + 1);
-    const end = g.length * SCALE * HILLS + W * 2;
-    let d = `M ${-W} ${H}`;
-    for (let x = -W; x <= end; x += 40) d += ` L ${x} ${(184 + Math.sin(x / 70) * 10 + Math.sin(x / 23) * 4).toFixed(1)}`;
-    d += ` L ${end} ${H} Z`;
-    let trees = '';
-    for (let x = -W; x < end; x += 30 + rand() * 50) {
-      const y = 186 + Math.sin(x / 70) * 10 + Math.sin(x / 23) * 4;
-      const h = 8 + rand() * 8;
-      trees += `<path d="M ${x.toFixed(1)} ${(y - h).toFixed(1)} L ${(x + h * 0.4).toFixed(1)} ${(y + 1).toFixed(1)} L ${(x - h * 0.4).toFixed(1)} ${(y + 1).toFixed(1)} Z" fill="#20354a"/>`;
-    }
-    return `<path d="${d}" fill="#c9d6ea"/><path d="${d}" fill="#9fb2cc" transform="translate(0 6)" opacity="0.5"/>${trees}`;
-  }
-
-  function sky() {
-    const rand = seeded(5);
-    const stars = Array.from({ length: 70 }, (_, i) => `<circle class="${i % 4 ? '' : 'sr-twinkle'}" cx="${(rand() * W).toFixed(1)}" cy="${(rand() * 170).toFixed(1)}" r="${(0.4 + rand() * 0.9).toFixed(2)}" fill="#fff" style="animation-delay:-${(rand() * 3).toFixed(2)}s"/>`).join('');
-    return `
-      <rect width="${W}" height="${H}" fill="url(#sr-sky)"/>
-      ${stars}
-      <g class="sr-moon"><circle cx="400" cy="52" r="46" fill="url(#sr-moonglow)"/><circle cx="400" cy="52" r="20" fill="#fbf4dc"/><circle cx="393" cy="47" r="3.4" fill="#ece2c2"/><circle cx="405" cy="60" r="2.4" fill="#ece2c2"/></g>`;
-  }
-
-  const snow = () => {
-    const rand = seeded(11);
-    return `<g class="sr-snow">${Array.from({ length: 46 }, () => `<circle cx="${(rand() * (W + 60)).toFixed(1)}" cy="${(-10 - rand() * 20).toFixed(1)}" r="${(0.7 + rand() * 1.3).toFixed(2)}" style="animation-duration:${(5 + rand() * 6).toFixed(2)}s;animation-delay:-${(rand() * 11).toFixed(2)}s"/>`).join('')}</g>`;
-  };
-
-  const finishLine = (g) => {
-    const x = g.length * SCALE;
-    const lights = Array.from({ length: 16 }, (_, i) => `<circle class="${i % 2 ? 'sr-twinkle' : ''}" cx="${x}" cy="${26 + i * 11}" r="2" fill="${i % 2 ? '#ff5a5a' : '#fff4c0'}" style="animation-delay:-${(i * 0.2).toFixed(1)}s"/>`).join('');
-    return `<g class="sr-finish"><path d="M ${x} 22 V ${ROOF - 10}" stroke="rgba(255,244,192,0.35)" stroke-width="1"/>${lights}
-      <path d="M ${x} 6 l 2.4 5 5.4 0.6 -4 3.6 1.2 5.4 -5 -2.8 -5 2.8 1.2 -5.4 -4 -3.6 5.4 -0.6 Z" fill="#ffd23f"/>
-      <text x="${x + 10}" y="18" class="sr-finish-label">FINISH</text></g>
-      <path d="M 0 40 V ${ROOF - 10}" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="3 4"/>`;
-  };
-
-  // ---------- Smooth running ----------
-  // The server sends each sleigh's position and speed a few times a second. Between updates the
-  // phone keeps every sleigh flying at its last known speed and blends each new position in.
-  const BLEND = 8;
-  const run = { race: null, at: {}, from: {}, vel: {}, t0: 0, tickMs: 300, length: 1, going: false, cam: null, mine: null, g: null, seenDrop: 0 };
-  const shown = (g, id) => Math.min(g.length, run.race === g.race && id in run.at ? run.at[id] : g.progress[id]);
-
-  // Where the camera wants to be: on this phone's sleigh (a rider), else the leader.
-  function camTarget(g) {
-    const ids = SLEIGHS.map((x) => x.id);
-    const at = (id) => shown(g, id);
-    const focus = run.mine && !PB.isTV ? at(run.mine) : Math.max(...ids.map(at));
-    return Math.min(g.length + 0.08 - VIEW, Math.max(-0.12, focus - VIEW * (run.mine && !PB.isTV ? 0.4 : 0.66)));
-  }
-
-  function place(svg, g) {
-    const cam = run.cam;
-    svg.querySelector('#sr-world').setAttribute('transform', `translate(${(-cam * SCALE).toFixed(1)} 0)`);
-    svg.querySelector('#sr-hills').setAttribute('transform', `translate(${(-cam * SCALE * HILLS).toFixed(1)} 0)`);
-    svg.querySelector('.sr-moon').setAttribute('transform', `translate(${(-cam * SCALE * 0.02).toFixed(1)} 0)`);
-    SLEIGHS.forEach((h, i) => {
-      const el = svg.querySelector(`[data-sl="${h.id}"]`);
-      if (!el) return;
-      let x = (shown(g, h.id) - cam) * SCALE;
-      const off = x < 14 ? 'behind' : x > W - 52 ? 'ahead' : '';
-      x = Math.max(14, Math.min(W - 52, x));
-      el.setAttribute('transform', `translate(${x.toFixed(1)} ${laneY(i)})`);
-      if (el.dataset.off !== off) { el.dataset.off = off; el.classList.toggle('off', !!off); }
-    });
-    const map = document.getElementById('sr-map');
-    if (map) {
-      SLEIGHS.forEach((h) => {
-        const dot = map.querySelector(`[data-dot="${h.id}"]`);
-        if (dot) dot.setAttribute('cx', (8 + (shown(g, h.id) / g.length) * (W - 16)).toFixed(1));
-      });
-    }
-    // A rider's Drop button lights up over a chimney they haven't done.
-    const btn = document.getElementById('sr-drop');
-    if (btn && run.mine) {
-      const at = shown(g, run.mine);
-      const over = g.chimneys.some((c, i) => Math.abs(at - c) <= g.window && !g.dropped[run.mine].includes(i));
-      if (btn.classList.contains('ready') !== over) btn.classList.toggle('ready', over);
+    me.tilt += (Math.max(-0.5, Math.min(0.6, me.vy * 0.5)) - me.tilt) * 0.3;
+    const now = performance.now();
+    if (now - me.sent >= SEND_MS) {
+      me.sent = now;
+      PB.act('fly', { y: Math.round(me.y * 1000) / 1000, x: Math.round(distanceAt(me.t, ph) * 1000) / 1000 });
     }
   }
 
-  function follow(g) {
-    if (run.race !== g.race) {
-      run.race = g.race;
-      run.at = { ...g.progress };
-      run.cam = null;
+  // ---------- Drawing ----------
+  function hash(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  const STARS = Array.from({ length: 90 }, (_, i) => [hash(i), hash(i + 500) * 0.85, 0.4 + hash(i + 900) * 1.2]);
+
+  // The view: the world is 1 high; on a tall phone it's a band across the middle (sky above it,
+  // the village below), so there's always a fair way ahead to see.
+  function frameOf(c) {
+    const W = c.width;
+    const H = c.height;
+    const unit = Math.min(H * 0.94, W / 0.82);
+    const top = Math.max(0, (H - unit) / 2 - unit * 0.04);
+    return { W, H, unit, top, ahead: 0.24 }; // the flying sleighs sit 24% of the way across
+  }
+
+  function draw(c, s, t) {
+    const g = s.game;
+    const ph = g.physics;
+    const cx = c.getContext('2d');
+    const f = frameOf(c);
+    const { W, H, unit, top } = f;
+    const x = distanceAt(t, ph);
+    const cam = x - (W / unit) * f.ahead;
+    const X = (wx) => (wx - cam) * unit;
+    const Y = (wy) => top + wy * unit;
+    // The sky.
+    const sky = cx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#060a22');
+    sky.addColorStop(0.6, '#1a2150');
+    sky.addColorStop(1, '#3b3570');
+    cx.fillStyle = sky;
+    cx.fillRect(0, 0, W, H);
+    const tw = performance.now() / 1000;
+    cx.fillStyle = '#fff';
+    for (const [sx, sy, r] of STARS) {
+      cx.globalAlpha = 0.5 + 0.4 * Math.sin(tw * 2 + sx * 40);
+      cx.beginPath();
+      cx.arc(((sx * W * 1.2 - cam * unit * 0.03) % (W * 1.2) + W * 1.2) % (W * 1.2), sy * H, r * (unit / 500), 0, 7);
+      cx.fill();
     }
-    run.g = g;
-    run.from = { ...g.progress };
-    run.vel = { ...g.vel };
-    run.t0 = performance.now();
-    run.tickMs = g.tickMs;
-    run.length = g.length;
-    if (run.cam === null) run.cam = camTarget(g);
-    if (run.going) return;
-    run.going = true;
-    let last = performance.now();
-    const frame = (now) => {
-      const svg = document.getElementById('sr-scene');
-      if (!svg || svg.dataset.race !== String(run.race)) { run.going = false; return; }
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const g2 = run.g;
-      if (svg.classList.contains('running')) {
-        // Predict no further than two updates ahead, in case updates stall. Never backwards.
-        const ahead = Math.min(now - run.t0, run.tickMs * 2) / 1000;
-        const ease = 1 - Math.exp(-BLEND * dt);
-        SLEIGHS.forEach((h) => {
-          const predicted = run.from[h.id] + (run.vel[h.id] || 0) * ahead;
-          run.at[h.id] = Math.min(run.length, Math.max(run.at[h.id], run.at[h.id] + (predicted - run.at[h.id]) * ease));
-        });
+    cx.globalAlpha = 1;
+    const mx = W * 0.8 - cam * unit * 0.01;
+    cx.fillStyle = 'rgba(255,246,216,0.18)';
+    cx.beginPath(); cx.arc(mx, Y(0.12), unit * 0.09, 0, 7); cx.fill();
+    cx.fillStyle = '#fbf4dc';
+    cx.beginPath(); cx.arc(mx, Y(0.12), unit * 0.045, 0, 7); cx.fill();
+    // Far hills, slower.
+    cx.fillStyle = '#2a3866';
+    cx.beginPath();
+    cx.moveTo(0, H);
+    for (let px = 0; px <= W + 20; px += 20) {
+      const wx = cam * 0.3 + px / unit;
+      cx.lineTo(px, Y(0.72 + Math.sin(wx * 4) * 0.04 + Math.sin(wx * 11) * 0.015));
+    }
+    cx.lineTo(W, H);
+    cx.fill();
+    // The storm ceiling: above the top of the sky is out of bounds, a bank of dark cloud.
+    const bank = (color, dy, r, speed) => {
+      cx.fillStyle = color;
+      cx.fillRect(0, 0, W, Y(0) - dy - r * 0.4);
+      for (let px = -((cam * unit * speed) % (r * 1.7)); px < W + r * 2; px += r * 1.7) {
+        cx.beginPath();
+        cx.arc(px, Y(0) - dy - r * 0.4, r, 0, 7);
+        cx.fill();
       }
-      run.cam += (camTarget(g2) - run.cam) * (1 - Math.exp(-3 * dt));
-      place(svg, g2);
-      requestAnimationFrame(frame);
     };
-    requestAnimationFrame(frame);
-  }
-
-  // A present going down: into the chimney with a burst of light (a hit), or onto a roof (a miss).
-  function showDrop(g) {
-    const d = g.lastDrop;
-    if (!d || d.n <= run.seenDrop) return;
-    run.seenDrop = d.n;
-    const fx = document.getElementById('sr-fx');
-    if (!fx) return;
-    const i = SLEIGHS.findIndex((x) => x.id === d.id);
-    const x = d.hit ? g.chimneys[d.chimney] * SCALE : shown(g, d.id) * SCALE;
-    const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    el.setAttribute('class', `sr-drop ${d.hit ? 'hit' : 'miss'}`);
-    el.setAttribute('transform', `translate(${x.toFixed(1)} 0)`);
-    el.style.setProperty('--from', `${laneY(i)}px`);
-    el.innerHTML = `
-      <g class="sr-gift" style="--fall:${(ROOF - 16 - laneY(i)).toFixed(0)}px"><g transform="translate(0 ${laneY(i)})"><rect x="-3" y="-3" width="6" height="6" rx="0.8" fill="${d.hit ? '#e8b84a' : '#d8343f'}"/><path d="M 0 -3 V 3 M -3 0 H 3" stroke="#fff" stroke-width="0.9"/></g></g>
-      ${d.hit
-        ? `<g class="sr-burst" transform="translate(0 ${ROOF - 18})">${Array.from({ length: 8 }, (_, k) => `<path d="M 0 0 L ${(Math.cos(k * Math.PI / 4) * 14).toFixed(1)} ${(Math.sin(k * Math.PI / 4) * 14).toFixed(1)}" stroke="#ffd23f" stroke-width="1.6" stroke-linecap="round"/>`).join('')}</g><text class="sr-pop" x="0" y="${ROOF - 34}">🎁 Boost!</text>`
-        : `<text class="sr-pop miss" x="0" y="${ROOF - 30}">Missed!</text>`}`;
-    fx.append(el);
-    setTimeout(() => el.remove(), 1800);
-    if (d.id === run.mine) {
-      navigator.vibrate?.(d.hit ? [20, 40, 20] : [60]);
-      document.querySelector(`[data-ch="${d.chimney}"]`)?.classList.add('done');
+    bank('#3a3f66', 0, unit * 0.03, 0.9);
+    bank('#2a2e50', unit * 0.025, unit * 0.04, 0.6);
+    // The village along the bottom: rooftops at the ground line, walls below.
+    const slot = 0.22;
+    for (let i = Math.floor(cam / slot) - 1; i * slot < cam + W / unit + slot; i++) {
+      const hx = i * slot + hash(i) * 0.03;
+      const w = slot * (0.7 + hash(i + 3) * 0.25);
+      const roof = ph.GROUND + 0.012 + hash(i + 7) * 0.03;
+      cx.fillStyle = ['#2b2340', '#34263f', '#263048', '#2f2b3a'][Math.floor(hash(i + 11) * 4)];
+      cx.fillRect(X(hx), Y(roof), w * unit, H - Y(roof));
+      cx.fillStyle = '#eef3fb';
+      cx.beginPath();
+      cx.moveTo(X(hx) - 3, Y(roof));
+      cx.lineTo(X(hx + w / 2), Y(roof - 0.03));
+      cx.lineTo(X(hx + w) + 3, Y(roof));
+      cx.fill();
+      cx.fillStyle = '#ffd27a';
+      for (let k = 0; k < 3; k++) if (hash(i * 7 + k) > 0.4) cx.fillRect(X(hx + w * (0.15 + k * 0.28)), Y(roof + 0.04), unit * 0.03, unit * 0.035);
+    }
+    // The obstacles in view.
+    for (const o of g.obstacles) {
+      if (o[0] > cam + W / unit + 0.2) break;
+      if (o[0] + ph.WIDTH < cam - 0.1) continue;
+      obstacle(cx, o, X, Y, unit, ph, tw);
+    }
+    // Everyone's sleighs.
+    const ids = g.mode === 'turns' ? [g.flier].filter(Boolean) : g.fliers;
+    const mine = flying(s) ? s.me : null;
+    const ghost = mine && me.alive; // (once this phone's out, it watches the rest properly)
+    for (const id of ids) {
+      if (id === mine) continue;
+      const out = g.crash[id] != null;
+      if (out) {
+        const since = (performance.now() - (remote.crashAt[id] ?? performance.now())) / 1000;
+        const y0 = remoteY(id, g.y[id] ?? ph.START_Y);
+        tumble(cx, colorOf(id), X(g.crash[id]), Y(Math.min(1.2, y0 + 1.2 * since * since)), unit, since, ghost ? 0.35 : 0.8);
+      } else {
+        sleigh(cx, colorOf(id), X(x), Y(remoteY(id, g.y[id] ?? ph.START_Y)), unit, 0, ghost ? 0.45 : 1);
+      }
+      if (!ghost) label(cx, id, out ? X(g.crash[id]) : X(x), out ? null : Y(remoteY(id, g.y[id] ?? ph.START_Y)), unit);
+    }
+    if (mine) {
+      if (me.alive) sleigh(cx, colorOf(mine), X(x), Y(me.y), unit, me.tilt, 1);
+      else {
+        const since = (performance.now() - me.crashAt) / 1000;
+        tumble(cx, colorOf(mine), X(me.crashX), Y(Math.min(1.2, me.y + 1.2 * since * since)), unit, since, 1);
+      }
     }
   }
 
-  function scene(s, { mapOnly = false } = {}) {
+  function obstacle(cx, [ox, top, gap, kind], X, Y, unit, ph, tw) {
+    const x0 = X(ox);
+    const w = ph.WIDTH * unit;
+    const lo = Y(top + gap);
+    const ground = Y(ph.GROUND + 0.05);
+    if (kind & 2) {
+      // A tall house: walls, lit windows, a snowy roof edge.
+      cx.fillStyle = '#3b2a45';
+      cx.fillRect(x0, lo, w, ground - lo);
+      cx.fillStyle = '#ffd27a';
+      for (let wy = lo + unit * 0.05; wy < ground - unit * 0.05; wy += unit * 0.075) {
+        cx.fillRect(x0 + w * 0.18, wy, w * 0.22, unit * 0.035);
+        cx.fillRect(x0 + w * 0.6, wy, w * 0.22, unit * 0.035);
+      }
+      cx.fillStyle = '#f4f8ff';
+      cx.fillRect(x0 - w * 0.08, lo, w * 1.16, unit * 0.018);
+    } else {
+      // A brick chimney, glowing at the top.
+      cx.fillStyle = '#8a3a2a';
+      cx.fillRect(x0, lo, w, ground - lo);
+      cx.strokeStyle = '#5e2418';
+      cx.lineWidth = Math.max(1, unit * 0.003);
+      for (let by = lo + unit * 0.035, row = 0; by < ground; by += unit * 0.035, row++) {
+        cx.beginPath(); cx.moveTo(x0, by); cx.lineTo(x0 + w, by); cx.stroke();
+        const off = row % 2 ? w / 2 : w / 4;
+        cx.beginPath(); cx.moveTo(x0 + off, by - unit * 0.035); cx.lineTo(x0 + off, by); cx.stroke();
+      }
+      cx.fillStyle = '#a24a36';
+      cx.fillRect(x0 - w * 0.1, lo, w * 1.2, unit * 0.03);
+      cx.fillStyle = '#f4f8ff';
+      cx.fillRect(x0 - w * 0.1, lo, w * 1.2, unit * 0.01);
+      cx.fillStyle = `rgba(255,207,106,${0.35 + 0.2 * Math.sin(tw * 3 + ox)})`;
+      cx.beginPath(); cx.ellipse(x0 + w / 2, lo - unit * 0.01, w * 0.6, unit * 0.025, 0, 0, 7); cx.fill();
+    }
+    const hi = Y(top);
+    const sky = 0;
+    if (kind & 1) {
+      // A dark storm cloud hanging down, now and then lit by a flash.
+      const flash = Math.sin(tw * 1.7 + ox * 9) > 0.985;
+      cx.fillStyle = flash ? '#8f93b8' : '#3a3d5c';
+      cx.fillRect(x0, sky, w, hi - sky - w * 0.3);
+      for (let k = 0; k < 3; k++) {
+        cx.beginPath();
+        cx.arc(x0 + w * (0.2 + k * 0.3), hi - w * 0.22, w * 0.22, 0, 7);
+        cx.fill();
+      }
+      cx.fillStyle = flash ? '#c9cdf0' : '#4b4f73';
+      cx.beginPath(); cx.arc(x0 + w * 0.35, hi - w * 0.45, w * 0.25, 0, 7); cx.fill();
+    } else {
+      // Icicles: a column of ice ending in points.
+      const ice = cx.createLinearGradient(x0, 0, x0 + w, 0);
+      ice.addColorStop(0, '#bfe6ff');
+      ice.addColorStop(0.5, '#eaf7ff');
+      ice.addColorStop(1, '#9fd0f0');
+      cx.fillStyle = ice;
+      const base = hi - unit * 0.05;
+      cx.fillRect(x0, sky, w, base - sky);
+      cx.beginPath();
+      cx.moveTo(x0, base);
+      const n = 4;
+      for (let k = 0; k < n; k++) {
+        cx.lineTo(x0 + (w * (k + 0.5)) / n, k % 2 ? base + (hi - base) * 0.6 : hi);
+        cx.lineTo(x0 + (w * (k + 1)) / n, base);
+      }
+      cx.fill();
+      cx.fillStyle = '#f4f8ff';
+      cx.fillRect(x0 - w * 0.05, Y(0) - unit * 0.012, w * 1.1, unit * 0.024);
+    }
+  }
+
+  // A sleigh at (px, py): the drawing's middle there, tipped by `tilt`.
+  function sleigh(cx, color, px, py, unit, tilt, alpha) {
+    const img = sprite(color);
+    if (!img.complete || !img.naturalWidth) return;
+    const w = unit * 0.13;
+    const h = (w * SPRITE_BOX[3]) / SPRITE_BOX[2];
+    cx.save();
+    cx.globalAlpha = alpha;
+    cx.translate(px, py);
+    cx.rotate(tilt);
+    cx.drawImage(img, -w / 2, -h / 2, w, h);
+    cx.restore();
+  }
+  // A crashed sleigh, falling and spinning away.
+  function tumble(cx, color, px, py, unit, since, alpha) {
+    if (since > 2.5) return;
+    sleigh(cx, color, px, py, unit, since * 6, alpha * Math.max(0, 1 - since / 2.5));
+    if (since < 0.6) {
+      cx.globalAlpha = 1 - since / 0.6;
+      cx.font = `${Math.round(unit * 0.06)}px sans-serif`;
+      cx.textAlign = 'center';
+      cx.fillText('💥', px, py);
+      cx.globalAlpha = 1;
+    }
+  }
+  // A name over a sleigh (the TV, and anyone watching).
+  function label(cx, id, px, py, unit) {
+    if (py == null) return;
+    cx.font = `700 ${Math.round(unit * 0.028)}px sans-serif`;
+    cx.textAlign = 'right';
+    cx.fillStyle = colorOf(id);
+    cx.strokeStyle = 'rgba(6,10,34,0.85)';
+    cx.lineWidth = unit * 0.006;
+    const n = PB.state.players.find((p) => p.id === id)?.name || '';
+    cx.strokeText(n, px - unit * 0.07, py + unit * 0.01);
+    cx.fillText(n, px - unit * 0.07, py + unit * 0.01);
+  }
+
+  // ---------- The animation loop ----------
+  let loop = null;
+  function run() {
+    if (loop) return;
+    const frame = () => {
+      const c = document.getElementById('sl-canvas');
+      const s = PB.state;
+      if (!c || s?.gameType !== 'sleighRace' || !s.game) { loop = null; return; }
+      const box = c.parentElement;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.round(box.clientWidth * dpr);
+      const h = Math.round(box.clientHeight * dpr);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const g = s.game;
+      const live = (s.phase === 'countdown' || s.phase === 'flying') && g.startAt;
+      let t = live ? (PB.now() - g.startAt) / 1000 : 0;
+      if (flying(s)) {
+        if (me.key !== flightKey(s)) resetFlight(s);
+        fly(s, t);
+        if (!me.alive) t = Math.max(t, me.t);
+      }
+      // Once everyone's out the view stops where the last one crashed.
+      if (live && g.fliers.length && g.fliers.every((id) => g.crash[id] != null)) t = Math.min(t, timeAt(Math.max(...g.fliers.map((id) => g.crash[id]))) + 0.25);
+      draw(c, s, t);
+      hud(s, t);
+      loop = requestAnimationFrame(frame);
+    };
+    loop = requestAnimationFrame(frame);
+  }
+  // The time a distance is reached (the other way round from distanceAt).
+  function timeAt(x, ph = P()) {
+    return x < ph.X_TOP ? Math.log(1 + (x * ph.ACCEL) / ph.V0) / ph.ACCEL : ph.T_TOP + (x - ph.X_TOP) / ph.VMAX;
+  }
+
+  // The numbers over the view: the round, how many are still flying, how far, the countdown.
+  const lastHud = {};
+  function setText(id, text) {
+    if (lastHud[id] === text) return;
+    lastHud[id] = text;
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  function hud(s, t) {
     const g = s.game;
-    const mine = run.mine;
-    const racing = s.phase === 'race';
-    const flags = (h) => [
-      g.frost === h.id ? 'frost' : '',
-      g.boost[h.id]?.left ? (g.boost[h.id].factor > 1 ? 'boost' : 'stall') : '',
-      g.winner === h.id ? 'won' : '',
-      h.id === mine ? 'mine' : '',
-    ].join(' ');
-    const sleighs = SLEIGHS.map((h, i) => `
-      <g class="sr-sleigh ${flags(h)}" data-sl="${h.id}" transform="translate(${((shown(g, h.id) - (run.cam ?? 0)) * SCALE).toFixed(1)} ${laneY(i)})">
-        <ellipse class="sr-aura" cx="18" cy="-4" rx="40" ry="14"/>
-        <g class="sr-trail">${[0, 1, 2, 3, 4].map((k) => `<circle cx="${-18 - k * 7}" cy="${(k % 2 ? -2 : 2)}" r="${2 - k * 0.3}" style="animation-delay:-${(k * 0.12).toFixed(2)}s"/>`).join('')}</g>
-        <g transform="scale(${SPRITE})"><g class="sr-bob" style="animation-delay:-${(i * 0.13).toFixed(2)}s">${sleighSvg(h)}</g></g>
-        <g class="sr-tag" transform="translate(-20 -6)"><circle r="5.6" fill="${h.color}"/><text>${h.id}</text></g>
-        <text class="sr-ice" x="18" y="-14">❄</text>
-      </g>`).join('');
-    const map = `
-      <svg class="sr-map" id="sr-map" viewBox="0 0 ${W} 22">
-        <path d="M 8 11 H ${W - 8}" stroke="rgba(255,255,255,0.25)" stroke-width="3" stroke-linecap="round"/>
-        ${g.chimneys.map((c, i) => `<rect x="${(8 + (c / g.length) * (W - 16) - 1.5).toFixed(1)}" y="5" width="3" height="5" fill="${mine && g.dropped[mine]?.includes(i) ? '#6b5a4a' : '#ffb347'}"/>`).join('')}
-        <text x="${W - 8}" y="20" class="sr-map-flag">🏁</text>
-        ${SLEIGHS.map((h) => `<circle data-dot="${h.id}" cx="${(8 + (shown(g, h.id) / g.length) * (W - 16)).toFixed(1)}" cy="13" r="${h.id === mine ? 5 : 3.6}" fill="${h.color}" ${h.id === mine ? 'stroke="#fff" stroke-width="1.4"' : ''}/>`).join('')}
-      </svg>`;
-    if (mapOnly) return map;
-    return `
-      <div class="sr-wrap ${g.gust > 0 ? 'tailwind' : g.gust < 0 ? 'headwind' : ''}" id="sr-wrap">
-        <svg class="sr-scene ${racing ? 'running' : ''}" id="sr-scene" data-race="${g.race}" viewBox="0 0 ${W} ${H}" role="img" aria-label="The sleighs racing over the rooftops">
-          <defs>
-            <linearGradient id="sr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b24"/><stop offset="0.6" stop-color="#1a2150"/><stop offset="1" stop-color="#3b3570"/></linearGradient>
-            <radialGradient id="sr-moonglow"><stop offset="0.4" stop-color="#fff6d8" stop-opacity="0.35"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/></radialGradient>
-            <radialGradient id="sr-halo"><stop offset="0" stop-color="#ffcf6a" stop-opacity="0.75"/><stop offset="1" stop-color="#ffcf6a" stop-opacity="0"/></radialGradient>
-            <linearGradient id="sr-beam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd27a" stop-opacity="0.32"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></linearGradient>
-          </defs>
-          ${sky()}
-          <g id="sr-hills">${hills(g)}</g>
-          <g id="sr-world">${village(g)}${chimneysSvg(g, mine)}${finishLine(g)}<g id="sr-fx"></g></g>
-          <g class="sr-wind">${[0, 1, 2, 3, 4, 5].map((k) => `<path d="M 0 ${30 + k * 30} h ${30 + (k % 3) * 14}" style="animation-delay:-${(k * 0.23).toFixed(2)}s"/>`).join('')}</g>
-          ${sleighs}
-          ${snow()}
-          <text class="sr-banner" x="${W / 2}" y="24" id="sr-banner">${esc(bannerText(g))}</text>
-        </svg>
-        ${map}
-      </div>`;
+    const live = s.phase === 'countdown' || s.phase === 'flying';
+    const up = g.mode === 'turns' ? (g.flier ? [g.flier] : []) : g.fliers;
+    const left = up.filter((id) => g.crash[id] == null && !(id === s.me && flying(s) && !me.alive)).length;
+    const x = distanceAt(Math.max(0, t));
+    setText('sl-count', live && t < 0 ? String(Math.ceil(-t)) : live && t < 0.8 ? 'GO!' : '');
+    setText('sl-dist', live ? metres(flying(s) && !me.alive ? me.crashX : x) : '');
+    setText('sl-left', live ? (g.mode === 'turns' ? `${plain(g.flier)} ${left ? 'flying' : 'crashed'}` : `🛷 ${left} flying`) : '');
+    setText('sl-speed', live ? `Speed ×${(speedAt(x) / g.physics.V0).toFixed(1)}` : '');
+    let msg = '';
+    if (flying(s) && !me.alive) {
+      const outlived = g.mode === 'turns' ? null : g.fliers.filter((id) => id !== s.me && g.crash[id] != null && g.crash[id] < me.crashX - 0.03).length;
+      msg = `💥 Crashed at ${metres(me.crashX)}${outlived == null ? '' : ` · you outlived ${outlived}`}${g.mode !== 'turns' && left ? ' · watching the rest…' : ''}`;
+    } else if (flying(s) && live && t < 0) msg = 'Tap anywhere to fly';
+    setText('sl-msg', msg);
   }
 
-  const leader = (g) => SLEIGHS.map((x) => x.id).reduce((a, b) => (g.progress[b] > g.progress[a] ? b : a));
-  const routeName = (g) => ({ 1: 'Short', 2: 'Medium', 3: 'Long' }[g.length] || '');
-  function bannerText(g) {
-    if (g.winner) return `🏆 ${sleigh(g.winner).name}`;
-    if (g.gust > 0) return '💨 Tailwind!';
-    if (g.gust < 0) return '🌬️ Headwind!';
-    if (!g.ticks) return `${routeName(g)} route · ${g.chimneys.length} chimneys`;
-    return `${Math.min(99, Math.round((g.progress[leader(g)] / g.length) * 100))}% of the way`;
-  }
-
-  const ownerOf = (g, id) => g.owner?.[id] || null;
-  const who = (id) => esc(PB.state.players?.find((p) => p.id === id)?.name ?? name(id));
-  const placeOf = (g, id) => SLEIGHS.slice().sort((a, b) => g.progress[b.id] - g.progress[a.id]).findIndex((x) => x.id === id) + 1;
-  const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
-  const raceOf = (g) => `Race ${g.race} of ${g.races}`;
-  // Who's flying a sleigh, for lists: their avatar, or a rival's tag.
-  const pilot = (g, id) => (ownerOf(g, id) ? PB.avatar(ownerOf(g, id), 'sm') : '<small class="sr-rival">rival</small>');
-  // Who predicted each sleigh would win.
-  const tipsters = (g, id) => Object.entries(g.predictions || {}).filter(([, x]) => x === id).map(([pid]) => pid);
-
-  // Sleighs in race order, with who's flying each (and who predicted it).
-  function standings(s) {
-    const g = s.game;
-    const order = SLEIGHS.slice().sort((a, b) => g.progress[b.id] - g.progress[a.id]);
-    return order.map((h, i) => `
-      <div class="sr-stand ${g.winner === h.id ? 'won' : ''} ${h.id === g.mySleigh && !PB.isTV && !PB.passAndPlay ? 'me' : ''}">
-        <b class="sr-pos">${i + 1}</b>${chip(h)}<span class="sr-name">${esc(h.name)}</span>
-        <small class="sr-state">${s.phase === 'race' && g.frost === h.id ? '🧊' : ''}${s.phase === 'race' && g.boost[h.id]?.left ? (g.boost[h.id].factor > 1 ? '🎁' : '💤') : ''}${g.jockey && ownerOf(g, h.id) ? `×${g.mult[h.id].toFixed(1)}` : ''}${g.drops && g.hits?.[h.id] ? ` 🎁${g.hits[h.id]}` : ''}</small>
-        <span class="sr-backers">${pilot(g, h.id)}${tipsters(g, h.id).length ? `<small class="sr-tips">🔮${tipsters(g, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</small>` : ''}</span>
-      </div>`).join('');
-  }
+  // ---------- Screens ----------
+  const roundOf = (g) => `Round ${g.round} of ${g.rounds}`;
+  const stage = (cls = '') => `
+    <div class="sl-stage ${cls}" id="sl-stage">
+      <canvas id="sl-canvas"></canvas>
+      <div class="sl-hud"><span id="sl-left"></span><span id="sl-dist"></span><span id="sl-speed"></span></div>
+      <div class="sl-count" id="sl-count"></div>
+      <div class="sl-msg" id="sl-msg"></div>
+    </div>`;
 
   // The championship so far: everyone's points, best first.
   function champTable(s, { title = '🏆 Championship' } = {}) {
     const g = s.game;
     const ids = g.table.filter((id) => s.players.some((p) => p.id === id));
-    return `<div class="card sr-champ"><h2>${title}</h2>${ids.map((id, i) => `
-      <div class="sr-stand ${id === s.me && !PB.isTV && !PB.passAndPlay ? 'me' : ''} ${id === g.winnerId ? 'won' : ''}"><b class="sr-pos">${i + 1}</b>${PB.avatar(id, 'sm')}<span class="sr-name">${who(id)}
-        <small class="sr-state">${g.wins[id] ? `🏆×${g.wins[id]}` : ''}</small></span><b class="sr-pts">${PB.plural(g.points[id] || 0, 'pt')}</b></div>`).join('')}</div>`;
+    return `<div class="card sl-champ"><h2>${title}</h2>${ids.map((id, i) => `
+      <div class="sl-row ${id === s.me && !PB.isTV && !PB.passAndPlay ? 'me' : ''} ${id === g.winnerId ? 'won' : ''}"><b class="sl-pos">${i + 1}</b>${PB.avatar(id, 'sm')}${chip(id)}<span class="sl-name">${who(id)}
+        <small>${g.wins[id] ? `🏆×${g.wins[id]}` : ''}</small></span><b class="sl-pts">${PB.plural(g.points[id] || 0, 'pt')}</b></div>`).join('')}</div>`;
   }
 
-  const scoring = (g) => (g.jockey
-    ? `Points by place: ${g.pointsFor.join(', ')}${g.drops ? ` · +${g.dropBonus} for every present down a chimney` : ''}`
-    : `The sleighs fly themselves: predict the winner for ${g.predictFor[0]} points (${g.predictFor[1]} if it comes 2nd)`);
-
-  // ---------- Screens ----------
-  const naming = { open: false, name: null, sleigh: null };
-
-  // Before each race: your sleigh (rename it), your prediction if you make one, and the host's
-  // start button.
-  function gridScreen(s) {
+  // Who's flying this round (or flown, taking turns), and who's out.
+  function board(s) {
     const g = s.game;
-    const mine = g.mySleigh && sleigh(g.mySleigh);
-    const missing = s.players.filter((p) => p.connected && (!g.jockey || !Object.values(g.owner).includes(p.id)) && !g.predictions[p.id]);
-    return `
-      <div class="turn">🛷 ${raceOf(g)}<span>${routeName(g)} route · ${g.chimneys.length} chimneys</span></div>
-      ${scene(s)}
-      <div class="card sr-place">
-        ${mine ? `<p class="center sr-mine">${chip(mine)} ${PB.passAndPlay ? `${who(s.me)}'s sleigh` : 'Your sleigh'}: <b>${esc(mine.name)}</b></p>` : ''}
-        ${g.jockey && mine ? '<p class="center muted">🛷 Tap to fly, and drop presents down the glowing chimneys.</p>' : ''}
-        ${g.predicts ? `
-          <p class="center"><b>🔮 Which sleigh will win?</b></p>
-          <div class="sr-pick">${SLEIGHS.map((h) => `
-            <button class="${g.myPrediction === h.id ? 'selected' : ''}" data-act="predict" data-sleigh="${h.id}">
-              ${chip(h)}<span>${esc(h.name)}</span><small>${pilot(g, h.id)}</small>
-            </button>`).join('')}</div>
-          <p class="center muted">${g.myPrediction ? `✓ You picked ${esc(sleigh(g.myPrediction).name)}` : 'Pick one'}</p>` : ''}
-        <p class="center muted">${scoring(g)}</p>
-      </div>
-      ${mine ? namePanel(s) : ''}
-      ${missing.length ? `<p class="center muted">Still predicting: ${missing.map((p) => esc(name(p.id))).join(', ')}</p>` : ''}
-      ${s.isHost
-        ? `<button data-act="startRace" ${missing.length ? `data-confirm="${missing.length} still predicting. Start anyway?"` : ''}>🔔 Start the race</button>`
-        : `<p class="center muted">${esc(name(s.hostId))} starts the race</p>`}
-      ${g.race > 1 ? champTable(s) : ''}`;
+    const turns = g.mode === 'turns';
+    const ids = turns ? g.order?.length ? g.order : s.players.map((p) => p.id) : g.fliers.length ? g.fliers : s.players.filter((p) => p.connected).map((p) => p.id);
+    const rows = ids.filter((id) => s.players.some((p) => p.id === id)).map((id) => {
+      const out = g.crash[id];
+      const state = out != null ? `💥 ${metres(out)}` : turns ? (g.flier === id && (s.phase === 'flying' || s.phase === 'countdown') ? '🛷 flying' : g.flier === id ? 'up next' : '') : s.phase === 'flying' ? '🛷 flying' : '';
+      return { id, out: out ?? (state === '🛷 flying' ? Infinity : -1), html: `
+        <div class="sl-row ${out != null ? 'out' : ''}">${PB.avatar(id, 'sm')}${chip(id)}<span class="sl-name">${who(id)}</span><small class="sl-state">${state}</small></div>` };
+    }).sort((a, b) => b.out - a.out);
+    return `<div class="card sl-board" id="sl-board"><h2>${turns ? '🛷 Flights' : '🛷 Flying'} · ${roundOf(g)}</h2>${rows.map((r) => r.html).join('')}</div>`;
   }
 
-  // Rename your sleigh.
-  function namePanel(s) {
-    const h = sleigh(s.game.mySleigh);
-    if (naming.sleigh !== h.id) { naming.sleigh = h.id; naming.name = null; }
-    if (!naming.open) return `<button class="secondary sr-name-open" data-sr="name-open">${chip(h)} ✏️ Rename ${esc(h.name)}</button>`;
-    return `
-      <div class="card sr-rename">
-        <div class="sr-rename-row">
-          <input id="sr-name" maxlength="18" value="${esc(naming.name ?? h.name)}" placeholder="Name" autocomplete="off">
-          <button data-sr="name-save">Rename</button>
-        </div>
-        <button class="link" data-sr="name-close">Done</button>
-      </div>`;
-  }
+  const howTo = '<p class="center muted sl-how">Tap anywhere to lift your sleigh. Fly through the gaps: touch a chimney, a roof, an icicle or a storm cloud and you\'re out. It gets faster and tighter as you go.</p>';
 
-  function raceScreen(s) {
+  function readyScreen(s) {
     const g = s.game;
-    const riding = run.mine;
+    const turns = g.mode === 'turns';
+    const mine = turns ? g.flier === s.me || (PB.passAndPlay && g.flier) : true;
+    const pp = PB.passAndPlay;
+    let action;
+    if (turns) {
+      action = mine
+        ? `<button data-act="go" class="sl-go">🛷 ${pp ? `${who(g.flier)}: fly!` : 'Fly!'}</button>`
+        : `<p class="center muted">${who(g.flier)} flies next</p>${s.isHost ? `<button class="secondary" data-act="go">Start ${who(g.flier)}'s flight</button>` : ''}`;
+    } else {
+      action = s.isHost ? '<button data-act="go" class="sl-go">🛷 Start the round</button>' : `<p class="center muted">${esc(name(s.hostId))} starts the round</p>`;
+    }
     return `
-      <div class="turn">🛷 ${raceOf(g)}<span>${riding ? `You're flying ${esc(sleigh(riding).name)} · <b id="sr-place">${ordinal(placeOf(g, riding))}</b>` : 'And they\'re off!'}</span></div>
-      ${scene(s)}
-      ${riding ? `
-        <div class="sr-controls">
-          ${g.drops ? '<button class="sr-drop" id="sr-drop" aria-label="Drop a present">🎁<b>DROP</b><small>over a glowing chimney: +1 point</small></button>' : ''}
-          <button class="sr-tap" id="sr-tap" style="--sc:${sleigh(riding).color}" aria-label="Tap to urge your reindeer on">
-            <span class="sr-tap-big">TAP!</span><span class="sr-tap-mult" id="sr-mult">×${g.mult[riding].toFixed(2)}</span><small>Tap fast to fly. Past ×2 it gets hard.</small>
-          </button>
-        </div>`
-        : `<div class="card sr-standings" id="sr-standings">${standings(s)}</div>`}`;
+      <div class="turn">🛷 ${roundOf(g)}<span>${turns ? 'Taking turns: the furthest flight wins' : 'Last one flying wins'}</span></div>
+      ${stage('sl-preview')}
+      <div class="card">${howTo}</div>
+      ${action}
+      <p class="center muted">Points: ${g.pointsFor.join(', ')} by how long you last.</p>
+      ${turns ? board(s) : ''}
+      ${g.round > 1 ? champTable(s) : ''}`;
   }
 
-  // After a race: the winner, what everyone scored, and the championship. After the last one, the
+  // A flier's phone: the whole screen is the view, and a tap anywhere lifts the sleigh.
+  function flyScreen(s) {
+    const g = s.game;
+    return `<div class="sl-full" id="sl-full" style="--pc:${esc(colorOf(s.me))}">
+      ${stage('sl-fullstage')}
+      <div class="sl-top"><span>🛷 ${roundOf(g)}</span></div>
+    </div>`;
+  }
+
+  // Anyone else watching on a phone (taking turns, or just joined): the view and who's flying.
+  function watchScreen(s) {
+    const g = s.game;
+    return `
+      <div class="turn">🛷 ${roundOf(g)}<span>${g.mode === 'turns' ? `${who(g.flier)} is flying` : 'Watching'}</span></div>
+      ${stage()}
+      ${board(s)}`;
+  }
+
+  // After a round: who lasted longest, the points, and the championship. After the last one, the
   // champion.
   function finishScreen(s) {
     const g = s.game;
     const over = s.phase === 'over';
-    const h = sleigh(g.winner);
-    const you = (id) => id === s.me && !PB.isTV && !PB.passAndPlay;
+    const winners = g.result.filter((r) => r.rank === 1).map((r) => r.id);
     const champ = g.winnerId;
-    const mineScored = s.me in g.points ? g.scored?.[s.me] || 0 : null;
+    const you = (id) => id === s.me && !PB.isTV && !PB.passAndPlay;
+    const mine = g.result.find((r) => r.id === s.me);
     const head = over
       ? `<div class="big">${PB.avatar(champ, 'lg')} ${you(champ) ? 'You\'re the champion!' : `${who(champ)} is the champion!`}</div>
-        <div class="sips">${PB.plural(g.points[champ] || 0, 'point')} after ${PB.plural(g.race, 'race')} · race ${g.race} won by ${esc(h.name)}</div>`
-      : `<div class="big">${chip(h)} ${esc(h.name)} wins!</div>
-        <div class="sips">${raceOf(g)} · ${ownerOf(g, g.winner) ? `flown by ${who(ownerOf(g, g.winner))}` : 'a rival'}${!PB.isTV && !PB.passAndPlay && mineScored != null ? ` · you scored ${PB.plural(mineScored, 'point')}` : ''}</div>`;
-    const rows = g.result.map((r) => {
-      const tips = tipsters(g, r.id);
-      const pts = r.pts + r.bonus;
-      return `
-        <div class="sr-stand ${r.id === g.winner ? 'won' : ''}"><b class="sr-pos">${r.place}</b>${chip(sleigh(r.id))}<span class="sr-name">${esc(sleigh(r.id).name)}
-          <small class="sr-state">${r.owner ? who(r.owner) : 'rival'}${g.jockey && r.owner && r.bonus ? ` · 🎁 ${r.hits} chimney${r.hits === 1 ? '' : 's'} +${r.bonus}` : ''}${tips.length ? ` · 🔮 ${tips.map((id) => `${who(id)}${g.predicted?.[id] ? ` +${g.predicted[id]}` : ''}`).join(', ')}` : ''}</small></span>
-          ${g.jockey && r.owner ? `<b class="sr-pts">+${pts}</b>` : ''}</div>`;
-    }).join('');
+        <div class="sips">${PB.plural(g.points[champ] || 0, 'point')} after ${PB.plural(g.round, 'round')}</div>`
+      : `<div class="big">${winners.map((id) => PB.avatar(id, 'lg')).join('')} ${winners.length > 1 ? `${winners.map(who).join(' & ')} share it!` : you(winners[0]) ? 'You win the round!' : `${who(winners[0])} wins the round!`}</div>
+        <div class="sips">${roundOf(g)} · ${g.mode === 'turns' ? `furthest flight: ${metres(g.result[0].x)}` : 'last one flying'}${mine && !PB.isTV && !PB.passAndPlay ? ` · you scored ${PB.plural(mine.pts, 'point')}` : ''}</div>`;
+    const rows = g.result.map((r) => `
+      <div class="sl-row ${r.rank === 1 ? 'won' : ''} ${you(r.id) ? 'me' : ''}"><b class="sl-pos">${r.rank}</b>${PB.avatar(r.id, 'sm')}${chip(r.id)}<span class="sl-name">${who(r.id)}
+        <small>${r.flying ? `🛷 still flying, ${metres(r.x)}` : `💥 ${metres(r.x)}`}${g.mode === 'turns' ? '' : ` · outlived ${r.outlived}`}</small></span><b class="sl-pts">+${r.pts}</b></div>`).join('');
     return `
-      <div class="drink win sr-winner" style="--pc:${esc(over ? PB.look(champ).color : h.color)}">${head}</div>
+      <div class="drink win sl-winner" style="--pc:${esc(colorOf(over ? champ : winners[0]))}">${head}</div>
       ${PB.isTV || over ? '' : s.isHost
-        ? `<button data-act="nextRace">🛷 Next race (${g.race + 1} of ${g.races})</button>`
-        : `<p class="center muted">${esc(name(s.hostId))} starts the next race…</p>`}
-      <div class="card sr-results"><h2>🏁 Race ${g.race}</h2>${rows}</div>
+        ? `<button data-act="next">🛷 Next round (${g.round + 1} of ${g.rounds})</button>`
+        : `<p class="center muted">${esc(name(s.hostId))} starts the next round…</p>`}
+      <div class="card sl-results"><h2>🏁 Round ${g.round}</h2>${rows}</div>
       ${champTable(s, { title: over ? '🏆 Final standings' : '🏆 Championship' })}
-      ${scene(s)}
       ${PB.isTV ? '' : PB.feed(4)}`;
   }
 
-  // Mid-race updates move things in place instead of redrawing the screen.
-  function update(s) {
+  // What would change a screen enough to draw it again (the flying itself never does).
+  const keyOf = (s) => {
     const g = s.game;
-    const svg = document.getElementById('sr-scene');
-    if (!svg || svg.dataset.race !== String(g.race)) return false;
-    follow(g);
-    document.getElementById('sr-banner').textContent = bannerText(g);
-    document.getElementById('sr-wrap').className = `sr-wrap ${g.gust > 0 ? 'tailwind' : g.gust < 0 ? 'headwind' : ''}`;
-    SLEIGHS.forEach((h) => {
-      const el = svg.querySelector(`[data-sl="${h.id}"]`);
-      el.classList.toggle('frost', g.frost === h.id);
-      el.classList.toggle('boost', !!g.boost[h.id]?.left && g.boost[h.id].factor > 1);
-      el.classList.toggle('stall', !!g.boost[h.id]?.left && g.boost[h.id].factor < 1);
-    });
-    showDrop(g);
-    const st = document.getElementById('sr-standings');
-    if (st) st.innerHTML = standings(s);
-    if (run.mine) {
-      const m = document.getElementById('sr-mult');
-      if (m) m.textContent = `×${g.mult[run.mine].toFixed(2)}`;
-      const p = document.getElementById('sr-place');
-      if (p) p.textContent = ordinal(placeOf(g, run.mine));
-    }
-    return true;
-  }
-
-  // A tap on the big button (as fast as the server takes them).
-  let lastTap = 0;
-  function tap(btn) {
-    const now = performance.now();
-    if (now - lastTap < 90) return;
-    lastTap = now;
-    PB.act('tap');
-    navigator.vibrate?.(6);
-    btn.classList.remove('pulse');
-    void btn.offsetWidth;
-    btn.classList.add('pulse');
-  }
-
-  let lastLand = null;
+    const live = s.phase === 'countdown' || s.phase === 'flying';
+    return JSON.stringify([s.phase === 'countdown' ? 'flying' : s.phase, g.round, g.flier, g.startAt, live ? flying(s) : '', PB.landscape()]);
+  };
+  let shownKey = '';
 
   PB.register('sleighRace', {
     reset() {
-      Object.assign(run, { race: null, at: {}, from: {}, vel: {}, going: false, cam: null, mine: null, g: null, seenDrop: 0 });
-      Object.assign(naming, { open: false, name: null, sleigh: null });
+      Object.assign(me, { key: null, alive: false });
+      Object.assign(remote, { round: null, samples: {}, crashAt: {} });
+      shownKey = '';
     },
-    stage: '.sr-wrap',
-    tvStage: '.sr-wrap, .sr-standings, .sr-results, .sr-champ, .drink, .center.muted',
+    flight: me, // (for tests: this phone's sleigh)
+    // Flying, the phone is all view: tap anywhere.
+    get fullscreen() {
+      const s = PB.state;
+      return !!s && s.gameType === 'sleighRace' && !!s.game && flying(s);
+    },
+    stage: '.sl-stage',
     tvTable: false,
-    tvLeft: '.sr-standings, .sr-results, .sr-champ, .center.muted',
-    tvBanner: '.sr-winner',
-    tv(s) {
-      if (s.phase !== 'grid') return undefined;
-      const g = s.game;
-      setup(s);
-      return `
-        ${scene(s)}
-        <div class="card sr-standings">${SLEIGHS.map((h) => `<div class="sr-stand">${chip(h)}<span class="sr-name">${esc(h.name)}</span>
-            <span class="sr-backers">${pilot(g, h.id)}${tipsters(g, h.id).length ? `<small class="sr-tips">🔮${tipsters(g, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</small>` : ''}</span></div>`).join('')}</div>
-        <p class="center muted">🛷 ${raceOf(g)} · ${routeName(g)} route · ${esc(scoring(g))}</p>
-        ${g.race > 1 ? champTable(s) : ''}`;
+    tvStage: '.sl-stage, .sl-board, .sl-results, .sl-champ, .drink, .center.muted',
+    tvLeft: '.sl-board, .sl-champ, .center.muted',
+    tvBanner: '.sl-winner',
+    onCars(d) {
+      if (d && 'sleighs' in d) heard(d);
     },
-    // The TV's sidebar: the championship (in place of the drinks leaderboard: games/README.md).
+    tv(s) {
+      if (s.phase === 'results' || s.phase === 'over') return undefined;
+      const key = keyOf(s);
+      if (key === shownKey && document.getElementById('sl-canvas')) {
+        const b = document.getElementById('sl-board');
+        if (b) b.outerHTML = board(s);
+        return null;
+      }
+      shownKey = key;
+      return `${stage('sl-tv')}${board(s)}
+        ${s.phase === 'ready' ? `<p class="center muted">🛷 ${roundOf(s.game)} · ${s.game.mode === 'turns' ? `${who(s.game.flier)} flies next` : 'last one flying wins'} · tap your phone to fly</p>` : ''}`;
+    },
     tvBoard(s) {
       const g = s.game;
       return {
-        title: `🏆 Championship · ${raceOf(g)}`,
+        title: `🏆 Championship · ${roundOf(g)}`,
         rows: g.table.filter((id) => s.players.some((p) => p.id === id)).map((id) => ({ id, value: g.points[id] || 0, note: g.wins[id] ? `🏆×${g.wins[id]}` : 'pts' })),
       };
     },
     sounds(prev, s) {
-      if (s.game.winner && !prev.game.winner) return ['win'];
-      if (s.phase === 'race' && prev.phase !== 'race') return ['bell'];
-      const d = s.game.lastDrop;
-      if (d && d.n !== prev.game.lastDrop?.n && d.hit && (PB.isTV || d.id === s.game.mySleigh)) return ['card'];
+      if ((s.phase === 'results' || s.phase === 'over') && prev.phase !== s.phase) return ['win'];
+      if (s.phase === 'countdown' && prev.phase !== 'countdown') return ['bell'];
+      if (Object.keys(s.game.crash || {}).length > Object.keys(prev.game.crash || {}).length) return ['card'];
       return [];
     },
     render(s) {
-      setup(s);
-      if (document.activeElement?.id === 'sr-name' && s.phase === 'grid') return null;
-      const land = PB.landscape();
-      const turned = land !== lastLand;
-      lastLand = land;
-      if (!turned && s.phase === 'race' && document.getElementById('sr-scene')?.classList.contains('running') && update(s)) return null;
-      if (s.phase !== 'race') run.seenDrop = s.game.lastDrop?.n || 0;
-      if (s.phase === 'grid') return gridScreen(s);
-      if (s.phase === 'race') return raceScreen(s);
-      if (s.phase === 'results' || s.phase === 'over') return finishScreen(s);
-      return '';
+      const key = keyOf(s);
+      const live = s.phase === 'countdown' || s.phase === 'flying';
+      if (live && key === shownKey && document.getElementById('sl-canvas')) {
+        const b = document.getElementById('sl-board');
+        if (b) b.outerHTML = board(s);
+        return null;
+      }
+      shownKey = key;
+      if (s.phase === 'ready') return readyScreen(s);
+      if (live) return flying(s) ? flyScreen(s) : watchScreen(s);
+      return finishScreen(s);
     },
     afterRender(s) {
-      follow(s.game);
-      const tapBtn = document.getElementById('sr-tap');
-      tapBtn?.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(tapBtn); });
-      const dropBtn = document.getElementById('sr-drop');
-      dropBtn?.addEventListener('pointerdown', (e) => { e.preventDefault(); PB.act('drop'); });
-      document.getElementById('sr-name')?.addEventListener('input', (e) => { naming.name = e.target.value; });
-      document.getElementById('sr-name')?.addEventListener('keydown', (e) => e.key === 'Enter' && document.querySelector('[data-sr="name-save"]').click());
-      document.querySelectorAll('[data-sr]').forEach((b) => {
-        b.onclick = () => {
-          const what = b.dataset.sr;
-          if (what === 'name-open') naming.open = true;
-          else if (what === 'name-close') naming.open = false;
-          else if (what === 'name-save') {
-            const n = document.getElementById('sr-name').value.trim();
-            if (n) PB.act('style', { name: n });
-            naming.name = null;
-            return;
-          }
-          PB.rerender();
-        };
-      });
+      if (document.getElementById('sl-canvas')) run();
+      const full = document.getElementById('sl-full');
+      if (full) {
+        full.addEventListener('pointerdown', (e) => { e.preventDefault(); flap(); });
+        full.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      }
     },
   });
 
-  // The sleighs as this screen draws them (colours: their players'), and the one this phone flies.
-  function setup(s) {
-    const g = s.game;
-    SLEIGHS = g.sleighs.map((h) => ({ ...h, base: h.color }));
-    SLEIGHS.forEach((h) => { h.color = colorOf(g, h.id); });
-    run.mine = !PB.isTV && !PB.passAndPlay && g.jockey ? g.mySleigh || null : null;
-  }
+  // Space or up-arrow flaps too (a laptop).
+  document.addEventListener('keydown', (e) => {
+    if ((e.code === 'Space' || e.code === 'ArrowUp') && document.getElementById('sl-full')) { e.preventDefault(); flap(); }
+  });
 
   // ---------- Styles ----------
   // (Kept with the game rather than in style.css.)
-  if (!document.getElementById('sr-style')) {
+  if (!document.getElementById('sl-style')) {
     const css = document.createElement('style');
-    css.id = 'sr-style';
+    css.id = 'sl-style';
     css.textContent = `
-.sr-wrap { border-radius: 18px; overflow: hidden; background: #070b24; box-shadow: inset 0 0 0 3px rgba(0,0,0,0.3); position: relative; }
-.sr-scene { display: block; width: 100%; height: auto; }
-.sr-map { display: block; width: 100%; height: auto; background: #0d1233; }
-.sr-map-flag { font-size: 12px; text-anchor: end; }
-.sr-twinkle { animation: sr-twinkle 2.6s ease-in-out infinite; }
-@keyframes sr-twinkle { 50% { opacity: 0.25; } }
-.sr-nose-glow { animation: sr-twinkle 1.2s ease-in-out infinite; }
-.sr-finish-label { fill: #fff4c0; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
-.sr-banner { fill: #fff8ee; font-size: 14px; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: rgba(7,11,36,0.8); stroke-width: 3px; }
-.sr-snow circle { fill: #fff; opacity: 0.85; animation: sr-fall 8s linear infinite; }
-@keyframes sr-fall { from { transform: translate(0, 0); } to { transform: translate(-50px, 300px); } }
-.sr-chimney .sr-halo, .sr-chimney .sr-mouth { animation: sr-twinkle 1.8s ease-in-out infinite; }
-.sr-chimney.done .sr-halo, .sr-chimney.done .sr-beam, .sr-chimney.done .sr-mouth { display: none; }
-.sr-leg { transform-box: fill-box; transform-origin: 50% 0; }
-.sr-scene.running .sr-leg { animation: sr-leg 0.3s ease-in-out infinite alternate; }
-.sr-scene.running .sr-leg.b { animation-delay: -0.15s; }
-.sr-scene.running .sr-leg.f.far { animation-delay: -0.07s; }
-.sr-scene.running .sr-leg.b.far { animation-delay: -0.22s; }
-@keyframes sr-leg { from { transform: rotate(50deg); } to { transform: rotate(-40deg); } }
-.sr-scene.running .sr-bob { animation: sr-bob 0.6s ease-in-out infinite alternate; }
-@keyframes sr-bob { from { transform: translateY(1.2px); } to { transform: translateY(-1.6px); } }
-.sr-tag text { fill: #0c0e1a; font-size: 7px; font-weight: 900; text-anchor: middle; dominant-baseline: central; }
-.sr-sleigh.off { opacity: 0.55; }
-.sr-sleigh.mine .sr-tag circle { stroke: #fff; stroke-width: 1.4; }
-.sr-aura { fill: #9fdcff; opacity: 0; transition: opacity 0.3s; }
-.sr-sleigh.frost .sr-aura { opacity: 0.35; }
-.sr-ice { display: none; fill: #cfefff; font-size: 11px; text-anchor: middle; }
-.sr-sleigh.frost .sr-ice { display: block; }
-.sr-sleigh.frost .sr-bob { filter: saturate(0.4) brightness(1.3); }
-.sr-trail { display: none; }
-.sr-trail circle { fill: #ffd23f; animation: sr-twinkle 0.4s ease-in-out infinite; }
-.sr-sleigh.boost .sr-trail { display: block; }
-.sr-sleigh.stall .sr-bob { opacity: 0.6; }
-.sr-sleigh.won .sr-tag circle { stroke: #ffd23f; stroke-width: 2; }
-.sr-wind { display: none; }
-.sr-wind path { stroke: rgba(230,240,255,0.55); stroke-width: 1.4; stroke-linecap: round; }
-.sr-wrap.tailwind .sr-wind, .sr-wrap.headwind .sr-wind { display: block; }
-.sr-wrap.tailwind .sr-wind path { animation: sr-tail 0.9s linear infinite; }
-.sr-wrap.headwind .sr-wind path { animation: sr-head 0.9s linear infinite; }
-@keyframes sr-tail { from { transform: translateX(-60px); } to { transform: translateX(${W + 20}px); } }
-@keyframes sr-head { from { transform: translateX(${W + 20}px); } to { transform: translateX(-60px); } }
-.sr-gift { animation: sr-gift 0.55s ease-in forwards; }
-@keyframes sr-gift { from { transform: translateY(0); } to { transform: translateY(var(--fall)); opacity: 0.2; } }
-.sr-burst { opacity: 0; animation: sr-burst 0.7s ease-out 0.5s forwards; transform-box: fill-box; transform-origin: center; }
-@keyframes sr-burst { 0% { opacity: 1; scale: 0.3; } 100% { opacity: 0; scale: 1.6; } }
-.sr-pop { fill: #ffd23f; font-size: 11px; font-weight: 900; text-anchor: middle; opacity: 0; paint-order: stroke; stroke: rgba(7,11,36,0.85); stroke-width: 3px; animation: sr-pop 1.3s ease-out 0.45s forwards; }
-.sr-pop.miss { fill: #cfd6e6; }
-@keyframes sr-pop { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-16px); } }
-.sr-chip { display: inline-flex; align-items: flex-end; flex: none; gap: 1px; }
-.sr-chip svg { width: 52px; height: 20px; }
-.sr-chip b { font-size: 0.75rem; font-weight: 900; line-height: 1; -webkit-text-stroke: 0.4px rgba(0,0,0,0.5); }
-.sr-place { gap: 12px; }
-.sr-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sr-pick button { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; background: var(--card-2); color: var(--text); border: 2px solid transparent; text-align: left; font-size: 0.85rem; }
-.sr-pick button > span:not(.sr-chip):not(.av) { flex: 1; min-width: 5em; font-weight: 700; }
-.sr-pick button small { display: flex; gap: 2px; }
-.sr-pick button.selected { border-color: var(--accent); }
-.sr-pick button:disabled { opacity: 0.4; }
-.sr-standings { gap: 6px; }
-.sr-stand { display: flex; align-items: center; gap: 8px; }
-.sr-stand.won { font-weight: 800; }
-.sr-pos { width: 18px; text-align: center; color: var(--muted); }
-.sr-name { flex: 1; font-weight: 600; }
-.sr-state { color: var(--muted); font-variant-numeric: tabular-nums; }
-.sr-backers { display: flex; gap: 2px; align-items: center; }
-.sr-rival { color: var(--muted); font-style: italic; }
-.sr-tips { display: inline-flex; gap: 2px; align-items: center; margin-left: 4px; }
-.sr-stand.me { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 10px; }
-.sr-pts { font-variant-numeric: tabular-nums; }
-.sr-champ, .sr-results { gap: 6px; }
-.sr-mine { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.sr-winner .big { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.sr-winner .sr-chip svg { width: 80px; height: 30px; }
-.sr-rename { gap: 8px; }
-.sr-rename-row { display: flex; gap: 8px; }
-.sr-rename-row input { flex: 1; min-width: 0; }
-.sr-name-open { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.sr-controls { display: grid; gap: 10px; }
-.sr-drop { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; font-size: 1.6rem; background: #3a2f22; color: #d8c8a8; border: 3px solid transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.sr-drop b { font-size: 1.3rem; letter-spacing: 2px; }
-.sr-drop small { font-size: 0.75rem; opacity: 0.8; }
-.sr-drop.ready { background: #f4b63a; color: #2a1600; border-color: #fff2c0; box-shadow: 0 0 22px rgba(255,200,80,0.7); animation: sr-ready 0.5s ease-in-out infinite alternate; }
-@keyframes sr-ready { to { transform: scale(1.03); } }
-.sr-tap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 34vh; border-radius: 24px; font-size: 1rem; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--sc) 70%, #fff 10%), color-mix(in srgb, var(--sc) 60%, #000 40%)); color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.5); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.sr-tap-big { font-size: 3.4rem; font-weight: 900; letter-spacing: 3px; }
-.sr-tap-mult { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-.sr-tap small { opacity: 0.85; }
-.sr-tap.pulse { animation: sr-pulse 0.15s ease-out; }
-@keyframes sr-pulse { 50% { transform: scale(0.97); filter: brightness(1.2); } }
-@media (prefers-reduced-motion: reduce) { .sr-scene.running .sr-leg, .sr-scene.running .sr-bob, .sr-snow circle, .sr-twinkle { animation: none; } }
+.sl-stage { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; background: #060a22; box-shadow: inset 0 0 0 3px rgba(0,0,0,0.3); }
+.sl-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sl-stage.sl-tv { width: 960px; aspect-ratio: 16 / 9; }
+.sl-full { position: fixed; inset: 0; z-index: 5; background: #060a22; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sl-full .sl-stage { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: inset 0 0 0 4px var(--pc); }
+.sl-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; color: #fff8ee; font-weight: 800; font-size: 0.95rem; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
+.sl-hud { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: space-between; padding: 0 12px; color: #fff8ee; font-weight: 800; font-size: 0.9rem; text-shadow: 0 1px 3px rgba(0,0,0,0.9); pointer-events: none; font-variant-numeric: tabular-nums; }
+.sl-full .sl-hud { top: max(10px, env(safe-area-inset-top)); bottom: auto; justify-content: flex-end; gap: 14px; }
+.sl-full .sl-hud #sl-speed { display: none; }
+.sl-tv .sl-hud { font-size: 1.3rem; }
+.sl-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 5rem; font-weight: 900; color: #ffd23f; text-shadow: 0 4px 14px rgba(0,0,0,0.7); pointer-events: none; }
+.sl-msg { position: absolute; left: 0; right: 0; bottom: 18%; text-align: center; color: #fff8ee; font-weight: 800; font-size: 1.1rem; text-shadow: 0 2px 6px rgba(0,0,0,0.9); pointer-events: none; padding: 0 16px; }
+.sl-msg:empty { display: none; }
+.sl-chip { display: inline-flex; flex: none; }
+.sl-chip svg { width: 46px; height: 17px; }
+.sl-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
+.sl-row.me { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 10px; }
+.sl-row.won { font-weight: 800; }
+.sl-row.out { opacity: 0.6; }
+.sl-pos { width: 18px; text-align: center; color: var(--muted); }
+.sl-name { flex: 1; font-weight: 600; display: flex; flex-direction: column; }
+.sl-name small, .sl-state { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.sl-state { white-space: nowrap; }
+.sl-how { margin: 0; }
+.sl-pts { font-variant-numeric: tabular-nums; }
+.sl-board, .sl-champ, .sl-results { gap: 6px; }
+.sl-go { font-size: 1.3rem; padding: 16px; }
+.sl-winner .big { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 `;
     document.head.append(css);
   }
