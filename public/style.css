@@ -1222,6 +1222,8 @@ html[data-room="castleTournament"] .hz-infield { fill: #3f7a30; }
 /* The host's switch between one game and Around the World, at the top of the game card. */
 .play-mode { margin: -4px 0 12px; }
 .play-mode .segmented button { font-weight: 700; }
+.trip-playlist { margin: 4px 0 10px; padding-left: 20px; }
+.trip-playlist li { margin: 3px 0; }
 
 /* Beer Pong: the table from above (a pong table's green with its lines), red cups, the ball. */
 .bp-table-wrap { display: flex; justify-content: center; }
