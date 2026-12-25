@@ -11,7 +11,7 @@
 // slows it down, yellow does nothing. The faster the horse, the faster the needle.
 
 const betting = require('../lib/betting');
-const { pick } = require('../lib/random');
+const race = require('../lib/race');
 const { optionValues } = require('../lib/options');
 
 const HORSES = [
@@ -43,15 +43,9 @@ const WOBBLE = 0.05; // random wobble in speed each tick, as a share of the pace
 // There's no top speed, but past ×2 each green is worth less and less: the boost halves for every
 // further ×0.25 (and the needle speeds up with the horse), so ×3 takes fifty greens in a row and
 // ×4 hardly ever happens.
-const SPEED_MIN = 0.4;
-const SPEED_SOFT = 2;
-const SOFT_HALVING = 0.25;
+// (lib/race.js: the same rule as Sleigh Race's.)
 const HIT = { green: 0.12, yellow: 0, red: -0.25 };
-function speedAfter(mult, hit) {
-  let d = HIT[hit];
-  if (d > 0 && mult > SPEED_SOFT) d *= 0.5 ** ((mult - SPEED_SOFT) / SOFT_HALVING);
-  return Math.max(SPEED_MIN, Math.round((mult + d) * 1e6) / 1e6);
-}
+const speedAfter = (mult, hit) => race.softBoost(mult, HIT[hit]);
 const TAP_GAP_MS = 250; // fastest a jockey can tap
 
 function newRace(room, ctx) {
@@ -154,12 +148,8 @@ module.exports = {
     const host = me === room.hostId;
 
     if (action.type === 'bet' && g.phase === 'betting') {
-      // Jockey mode: one rider per horse.
-      const taken = g.jockey && Object.entries(g.bets).some(([id, b]) => id !== me && b.pick === action.horse);
-      // Jockey mode: taking a horse (no sips said) is a bet on it, the least there is, already
-      // placed; a bet you'd made before keeps its size. Raise it like any bet.
-      const sips = action.sips ?? (g.jockey ? g.bets[me]?.sips || 1 : undefined);
-      if (!taken) betting.bet(g, me, action.horse, sips, IDS);
+      // Jockey mode: one rider per horse, and taking one is a bet on it (lib/race.js).
+      race.placeBet(g, me, action.horse, action.sips, IDS);
     } else if (action.type === 'ride' && g.phase === 'race' && g.jockey && g.bets[me] && Object.hasOwn(HIT, action.hit)) {
       const now = Date.now();
       if (now - (g.lastTap[me] || 0) < TAP_GAP_MS) return;
@@ -191,19 +181,9 @@ module.exports = {
   bot(room, me, ctx, skill) {
     const g = room.game;
     const host = room.hostId === me.id;
-    if (g.phase === 'betting') {
-      if (!g.bets[me.id]) {
-        // Jockey mode: only a horse nobody else rides.
-        const free = IDS.filter((id) => !g.jockey || !Object.values(g.bets).some((b) => b.pick === id));
-        if (!free.length) return null;
-        return { type: 'bet', horse: pick(free), sips: betting.botSips(g.maxBet, skill) };
-      }
-      // The host's bot starts once everyone who can bet has (in jockey mode, horses run out).
-      const full = g.jockey && Object.keys(g.bets).length >= IDS.length;
-      const waiting = ctx.connectedPlayers(room).some((p) => !g.bets[p.id]);
-      if (host && (full || !waiting)) return { type: 'startRace' };
-      return null;
-    }
+    // (Jockey mode: only a horse nobody else rides. The host's bot starts once everyone who can
+    // bet has: lib/race.js.)
+    if (g.phase === 'betting') return race.botBet(room, me, ctx, skill, IDS, 'horse');
     if (g.phase === 'race' && g.jockey && g.bets[me.id]) {
       // A tap every so often, never faster than the dial allows; good jockeys tap quicker.
       return { type: 'ride', hit: botHit(skill), delay: TAP_GAP_MS + 100 + Math.random() * 400 + (1 - skill) * 700 };
@@ -226,7 +206,7 @@ module.exports = {
   waitingOn(room) {
     const g = room.game;
     if (g.phase === 'race') return [];
-    return betting.waitingOn(room, { full: g.jockey && Object.keys(g.bets).length >= IDS.length });
+    return betting.waitingOn(room, { full: race.full(g, IDS) });
   },
 
   onJoin(room, player) {
