@@ -273,7 +273,7 @@ test('bots pick a free sleigh, tap (good ones faster), drop over chimneys, and f
   g.progress[mine] = g.chimneys[2];
   let drops = 0;
   for (let i = 0; i < 50; i++) if (t.bot(1, 0.9).type === 'drop') drops++;
-  assert.ok(drops > 35, `dropped ${drops} of 50`);
+  assert.ok(drops > 28, `dropped ${drops} of 50`); // about 40 expected (79% each); 28 keeps a fluke under 1 in 10,000
   g.progress[mine] = 0;
   // Played out on the bots' own moves (with time passing), the race finishes.
   const c = clock();

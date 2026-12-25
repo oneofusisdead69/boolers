@@ -170,8 +170,7 @@ function finish(room, ctx) {
   ctx.clearTimer(room);
   const ids = room.players.map((p) => p.id);
   const n = (kind, id) => g.tally[kind][id] || 0;
-  // Most of one tally; a tie goes to whoever has less of the other (so nobody's both the Naughtiest
-  // and the Nicest unless they really are level), and a tie after that is shared.
+  // Most of one tally; a tie goes to whoever has less of the other, and a tie after that is shared.
   const best = (pool, score, other) => {
     const top = Math.max(0, ...pool.map(score));
     const tied = top > 0 ? pool.filter((id) => score(id) === top) : [];
@@ -181,7 +180,9 @@ function finish(room, ctx) {
   const naughtiest = best(ids, (id) => n('naughty', id), (id) => n('nice', id));
   // The Nicest: most Nice votes. With no Nice votes at all, whoever stayed off the Naughty list best
   // (the fewest Naughty votes, among those still here and not the Naughtiest).
-  let nicest = best(ids, (id) => n('nice', id), (id) => n('naughty', id));
+  // Nobody takes both titles: the Naughtiest can't also be the Nicest.
+  const nicePool = ids.filter((id) => !naughtiest.includes(id));
+  let nicest = best(nicePool, (id) => n('nice', id), (id) => n('naughty', id));
   let niceBy = 'votes';
   if (!nicest.length) {
     const pool = ids.filter((id) => isActive(room, id) && !naughtiest.includes(id));
