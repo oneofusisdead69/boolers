@@ -20,12 +20,16 @@
 // better, the later), steering for the gaps till then so the TV shows them flying, and sends its
 // crash (bot()) when it gets there, as a phone would.
 //
+// Each sleigh's look (style, paint, trim, reindeer coat, team, a reindeer extra, cargo) is its
+// flier's pick (see Sleighs below): purely for show, the same hitbox whatever it looks like.
+//
 // "Take turns" (and always in pass and play, on one phone): one sleigh at a time flies the same
 // course, and the furthest flight wins the round, with the same points by rank.
 
 const { optionValues } = require('../lib/options');
 const { isActive } = require('../lib/turns');
 const { LEVELS } = require('../lib/bots');
+const { COLORS } = require('../lib/looks');
 
 // ---------- The course ----------
 // The world is 1 high: 0 is the top of the sky, GROUND the rooftops. Distance is in the same
@@ -96,6 +100,48 @@ function crashed(obstacles, x, y) {
   }
   return false;
 }
+
+// ---------- Sleighs ----------
+// What each sleigh looks like is up to its flier (a 🛷 panel on the phone before a round, or
+// "Edit sleigh" after one), as Track Racing's garage: the sleigh's style, its paint (their own
+// colour unless they pick another) and trim, the reindeer's coat, how many pull it, one extra on
+// the reindeer and one thing riding in the sleigh. Purely for show: every sleigh has the same
+// hitbox (HIT) and flies the same. Kept per player for the whole game, so it lasts round to round.
+const STYLES = ['classic', 'toboggan', 'royal', 'rocket', 'bathtub'];
+const PAINTS = [...COLORS, '#f4f4f4', '#26262b']; // the players' colours, and white and black
+const TRIMS = ['#f1c75b', '#c9d1dc', '#b8202c', '#2f9e5b', '#f4f4f4', '#26262b', '#22c3e6', '#ff5cc8']; // gold, silver, red, green, white, black, ice, pink
+const COATS = ['brown', 'chestnut', 'dark', 'arctic', 'golden'];
+const TEAMS = [1, 2, 4];
+const DEER = ['none', 'nose', 'bells', 'scarves', 'hats', 'wreath', 'lights'];
+const CARGO = ['none', 'sack', 'tree', 'snowman', 'gifts', 'puppy'];
+// paint null: the flier's own colour; trim null: gold.
+const SLEIGH_LOOK = { style: 'classic', paint: null, trim: null, coat: 'brown', team: 2, deer: 'none', cargo: 'none' };
+
+// A look as a phone sent it, cleaned: anything unknown falls back to the plain sleigh's (an old
+// phone's saved choice still works if a style's been dropped since).
+function sleighLook(a = {}) {
+  const team = Number(a.team);
+  return {
+    style: STYLES.includes(a.style) ? a.style : SLEIGH_LOOK.style,
+    paint: PAINTS.includes(a.paint) ? a.paint : null,
+    trim: TRIMS.includes(a.trim) ? a.trim : null,
+    coat: COATS.includes(a.coat) ? a.coat : SLEIGH_LOOK.coat,
+    team: TEAMS.includes(team) ? team : SLEIGH_LOOK.team,
+    deer: DEER.includes(a.deer) ? a.deer : SLEIGH_LOOK.deer,
+    cargo: CARGO.includes(a.cargo) ? a.cargo : SLEIGH_LOOK.cargo,
+  };
+}
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+// A bot's sleigh: any old one.
+const randomLook = () => sleighLook({
+  style: pick(STYLES),
+  paint: Math.random() < 0.5 ? null : pick(PAINTS),
+  trim: Math.random() < 0.5 ? null : pick(TRIMS),
+  coat: pick(COATS),
+  team: pick(TEAMS),
+  deer: pick(DEER),
+  cargo: pick(CARGO),
+});
 
 // ---------- Rounds ----------
 const TICK_MS = 100;
@@ -321,6 +367,7 @@ module.exports = {
       winnerId: null,
       lastOrder: null,
       settling: false,
+      looks: {}, // id -> their sleigh's look (see sleighLook), once they've picked one
     });
     newRound(room, ctx);
   },
@@ -339,6 +386,13 @@ module.exports = {
       return 'quiet';
     }
     if (action.type === 'crash') return crash(room, ctx, me, action.x);
+    if (action.type === 'sleigh') {
+      // Not while it's in the air (what you're flying stays put till you land).
+      if ((g.phase === 'countdown' || g.phase === 'flying') && g.fliers.includes(me)) return 'quiet';
+      g.looks ||= {};
+      g.looks[me] = sleighLook(action);
+      return undefined;
+    }
     if (action.type === 'go' && g.phase === 'ready' && (g.mode === 'turns' ? me === g.flier || host : host)) {
       go(room, ctx);
     } else if (action.type === 'next' && g.phase === 'results' && host) {
@@ -351,8 +405,12 @@ module.exports = {
     const g = room.game;
     const host = room.hostId === me.id;
     if (g.phase === 'ready') {
+      // A sleigh of its own first (any old one).
+      if (!g.looks?.[me.id]) return { type: 'sleigh', ...randomLook() };
       if (g.mode === 'turns') return g.flier === me.id ? { type: 'go' } : null;
       if (!host) return null;
+      // (A bot host waits for the bots' sleighs: each one picking wakes it again.)
+      if (ctx.connectedPlayers(room).some((p) => p.bot && !g.looks[p.id])) return null;
       const wait = ctx.connectedPlayers(room).some((p) => !p.bot) ? HUMAN_WAIT_MS - (now() - g.readyAt) : 0;
       return wait > 0 ? { type: '_wait', delay: wait } : { type: 'go' };
     }
@@ -418,10 +476,24 @@ module.exports = {
       wins: g.wins,
       pointsFor: POINTS,
       winnerId: g.winnerId,
+      // Everyone's sleigh (the plain one till they pick), yours as you picked it, and what there is.
+      looks: Object.fromEntries(room.players.map((p) => [p.id, { ...(g.looks?.[p.id] || SLEIGH_LOOK) }])),
+      myLook: g.looks?.[player.id] || null,
+      sleighParts: { styles: STYLES, paints: PAINTS, trims: TRIMS, coats: COATS, teams: TEAMS, deer: DEER, cargo: CARGO },
     };
   },
 
   // For tests.
+  sleighLook,
+  randomLook,
+  SLEIGH_LOOK,
+  STYLES,
+  PAINTS,
+  TRIMS,
+  COATS,
+  TEAMS,
+  DEER,
+  CARGO,
   course,
   crashed,
   distanceAt,
