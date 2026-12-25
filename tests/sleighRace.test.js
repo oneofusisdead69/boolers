@@ -15,34 +15,81 @@ function clock() {
   return { step: (ms) => { now += ms; }, restore: () => { Date.now = real; } };
 }
 
-test('six sleighs; riders on by default, one per sleigh; taking one bets the least on it', () => {
+// No drinking in a (Not) Bool game: nobody's tab moves and nothing in the feed is about drinks.
+function sober(t) {
+  assert.ok(t.drinks().every((n) => n === 0), `nobody drinks: ${t.drinks()}`);
+  assert.ok(!t.events.some((e) => e.event === 'drink'), 'no drink alerts');
+  for (const f of t.room.feed) assert.ok(!/drink|sip/i.test(f.text), `no drinks in the feed: ${f.text}`);
+}
+
+// Ends the current race with the sleighs in this order (first over the line first).
+function finishAs(t, order) {
+  const g = t.room.game;
+  calm(g);
+  order.forEach((id, i) => { g.progress[id] = g.length - 0.002 - i * 0.1; });
+  g.progress[order[0]] = g.length + 0.01;
+  game.tick(t.room, t.ctx, () => 0.5);
+}
+
+test('a (Not) Bool game: points only, next to Track Racing, no drinking options', () => {
+  assert.strictEqual(game.menu, 'notBool');
+  assert.strictEqual(game.order, 9.6);
+  assert.ok(!/drink|sip|bet/i.test(game.description), game.description);
+  for (const r of game.rules) assert.ok(!/drink|sip|bet/i.test(r), r);
+  const ids = game.options.map((o) => o.id);
+  for (const gone of ['maxBet', 'multiplier', 'lastSips']) assert.ok(!ids.includes(gone), gone);
+  const races = game.options.find((o) => o.id === 'races');
+  assert.deepStrictEqual(races.choices.map((c) => c.value), [1, 3, 5]);
+  assert.strictEqual(races.default, 3);
+  assert.deepStrictEqual(game.POINTS, require('../games/trackRacing').POINTS, 'the same points by place as Track Racing');
+  assert.strictEqual(game.DROP_BONUS, 1);
+  assert.deepStrictEqual(game.PREDICT, [5, 2]);
+  // The birthday perk is only in the Bool Games.
+  const t = setup(game, 2);
+  t.room.style = 'birthday';
+  assert.strictEqual(t.ctx.perk(t.room, 'p0'), 0);
+  t.cleanup();
+});
+
+test('every player has their own sleigh for the whole game; spare sleighs fly themselves', () => {
   const t = setup(game, 3);
   const g = t.room.game;
   assert.strictEqual(game.SLEIGHS.length, 6);
   assert.strictEqual(g.jockey, true);
-  t.act(1, 'bet', { sleigh: '3' });
-  assert.deepStrictEqual(g.bets.p1, { pick: '3', sips: 1 });
-  t.act(2, 'bet', { sleigh: '3' }); // ridden
-  assert.strictEqual(g.bets.p2, undefined);
-  t.act(1, 'bet', { sleigh: '3', sips: 4 }); // raised
-  t.act(1, 'bet', { sleigh: '5' }); // moved: the bet goes with them
-  assert.deepStrictEqual(g.bets.p1, { pick: '5', sips: 4 });
-  t.act(1, 'bet', { sleigh: '9', sips: 1 });
-  assert.deepStrictEqual(g.bets.p1, { pick: '5', sips: 4 });
-  t.act(0, 'bet', { sleigh: '1' }).act(2, 'bet', { sleigh: '2' });
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'everyone has a sleigh: the host starts');
+  assert.strictEqual(g.phase, 'grid');
+  assert.deepStrictEqual(g.owner, { 1: 'p0', 2: 'p1', 3: 'p2', 4: null, 5: null, 6: null });
+  assert.strictEqual(t.view(1).mySleigh, '2');
+  assert.strictEqual(t.view(1).predicts, false, 'riders ride, they don\'t predict');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'the host starts');
   t.act(1, 'startRace');
-  assert.strictEqual(g.phase, 'betting', 'only the host starts it');
+  assert.strictEqual(g.phase, 'grid', 'only the host starts it');
   t.act(0, 'startRace');
   assert.strictEqual(g.phase, 'race');
   assert.deepStrictEqual(game.waitingOn(t.room), []);
-  t.cleanup();
+  finishAs(t, ['4', '1', '2', '3', '5', '6']);
+  t.act(0, 'nextRace');
+  assert.strictEqual(g.race, 2);
+  assert.deepStrictEqual(g.owner, { 1: 'p0', 2: 'p1', 3: 'p2', 4: null, 5: null, 6: null }, 'the same sleighs next race');
+  // Someone joining on the grid gets a spare one; a seventh player has none and predicts.
+  const u = setup(game, 6);
+  u.room.players.push({ id: 'p6', name: 'Player6', drinks: 0, connected: true });
+  game.onJoin(u.room, u.room.players[6]);
+  assert.ok(!Object.values(u.room.game.owner).includes('p6'));
+  assert.strictEqual(u.view(6).predicts, true);
+  assert.deepStrictEqual(game.waitingOn(u.room), ['p6']);
+  u.act(6, 'predict', { sleigh: '3' });
+  assert.deepStrictEqual(game.waitingOn(u.room), ['p0']);
+  const v = setup(game, 2);
+  v.room.players.push({ id: 'p2', name: 'Player2', drinks: 0, connected: true });
+  game.onJoin(v.room, v.room.players[2]);
+  assert.strictEqual(v.room.game.owner['3'], 'p2');
+  for (const x of [t, u, v]) x.cleanup();
 });
 
 test('tapping speeds your sleigh up; left alone the reindeer ease off', () => {
   const t = setup(game, 2, { drops: false, weather: false });
   const g = t.room.game;
-  t.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
+  t.act(0, 'startRace');
   const c = clock();
   try {
     t.act(0, 'tap');
@@ -86,7 +133,7 @@ test('no top speed, but each tap past ×2 is worth exponentially less (the Horse
 test('a drop over a chimney gives a burst; anywhere else stalls; each chimney counts once', () => {
   const t = setup(game, 2, { weather: false });
   const g = t.room.game;
-  t.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
+  t.act(0, 'startRace');
   assert.strictEqual(g.chimneys.length, 10, 'about five a leg');
   assert.ok(g.chimneys.every((x, i) => x > 0.1 && x < g.length && (!i || x > g.chimneys[i - 1])));
   const c = clock();
@@ -117,7 +164,7 @@ test('a drop over a chimney gives a burst; anywhere else stalls; each chimney co
   // A burst is quicker than cruising, a stall slower.
   const u = setup(game, 2, { weather: false });
   const h = u.room.game;
-  u.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
+  u.act(0, 'startRace');
   calm(h);
   h.boost['1'] = { factor: game.BOOST, left: 5 };
   h.boost['2'] = { factor: game.STALL, left: 3 };
@@ -133,7 +180,7 @@ test('chimney drops can be switched off', () => {
   const t = setup(game, 2, { drops: false });
   const g = t.room.game;
   assert.deepStrictEqual(g.chimneys, []);
-  t.act(0, 'bet', { sleigh: '1' }).act(0, 'startRace').act(0, 'drop');
+  t.act(0, 'startRace').act(0, 'drop');
   assert.strictEqual(g.lastDrop, null);
   t.cleanup();
 });
@@ -141,11 +188,11 @@ test('chimney drops can be switched off', () => {
 test('a gust pushes the whole field the same distance; frost slows one sleigh', () => {
   const t = setup(game, 2, { drops: false });
   const g = t.room.game;
-  t.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
+  t.act(0, 'startRace');
   calm(g);
   // A tailwind: everyone moves on by the same extra distance as with no wind.
   const still = setup(game, 2, { drops: false, weather: false });
-  still.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
+  still.act(0, 'startRace');
   calm(still.room.game);
   g.gust = { dir: 1, left: 5, last: 0 };
   g.ticks = 1; // (too early for new weather)
@@ -169,7 +216,7 @@ test('a gust pushes the whole field the same distance; frost slows one sleigh', 
   // Frost: one sleigh slows while the others don't.
   const u = setup(game, 2, { drops: false });
   const h = u.room.game;
-  u.act(0, 'bet', { sleigh: '1' }).act(0, 'startRace');
+  u.act(0, 'startRace');
   calm(h);
   h.ticks = 1;
   h.frost = { id: '4', left: 6, last: 1 };
@@ -178,7 +225,7 @@ test('a gust pushes the whole field the same distance; frost slows one sleigh', 
   assert.strictEqual(u.view(0).frost, '4');
   // With wind and frost off, nothing blows up.
   const w = setup(game, 2, { weather: false });
-  w.act(0, 'bet', { sleigh: '1' }).act(0, 'startRace');
+  w.act(0, 'startRace');
   w.room.game.ticks = 30;
   for (let i = 0; i < 10; i++) game.tick(w.room, w.ctx, () => 0.01);
   assert.strictEqual(w.room.game.gust.left, 0);
@@ -186,78 +233,125 @@ test('a gust pushes the whole field the same distance; frost slows one sleigh', 
   for (const x of [t, still, u, w]) x.cleanup();
 });
 
-test('first over the line wins: losers drink their bets, winners hand out, last place drinks extra', () => {
-  const t = setup(game, 3, { length: 2, multiplier: 2, lastSips: 1 });
+
+test('points by place over the whole field, plus a point for every chimney a rider hits', () => {
+  const t = setup(game, 3, { races: 3 });
   const g = t.room.game;
-  t.act(0, 'bet', { sleigh: '3', sips: 2 }).act(1, 'bet', { sleigh: '5', sips: 3 }).act(2, 'bet', { sleigh: '1', sips: 1 });
   t.act(0, 'startRace');
-  calm(g);
-  g.progress = { 1: 0.5, 2: 1.9, 3: 1.995, 4: 1.2, 5: 1.99, 6: 1.5 };
-  g.mult = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 };
-  // Sleighs 3 and 5 both cross: the one that got furthest wins.
-  game.tick(t.room, t.ctx, () => 0.5);
-  assert.strictEqual(g.winner, '3');
-  assert.strictEqual(g.phase, 'payout');
-  assert.strictEqual(g.lastPlaceId, '1', 'the backed sleigh furthest behind');
-  // p1 drinks 3 (bet); p2 drinks 1 (bet) + 1 (last place).
-  assert.deepStrictEqual(t.drinks(), [0, 3, 2]);
-  assert.deepStrictEqual(g.drank, { p1: 3, p2: 2 });
-  assert.deepStrictEqual(g.payout, { p0: { total: 4, done: false } });
-  t.act(0, 'give', { alloc: JSON.stringify({ p1: 3, p2: 1 }) });
+  g.hits = { 1: 0, 2: 3, 3: 1, 4: 5, 5: 0, 6: 0 };
+  // Sleighs 2 and 4 both cross: the one that got furthest wins (a rival, which scores nobody).
+  finishAs(t, ['4', '2', '1', '6', '3', '5']);
+  assert.strictEqual(g.winner, '4');
   assert.strictEqual(g.phase, 'results');
-  assert.deepStrictEqual(t.drinks(), [0, 6, 3]);
-  t.act(0, 'nextRace');
+  // p1 (sleigh 2): 2nd = 7, +3 chimneys; p0 (sleigh 1): 3rd = 5; p2 (sleigh 3): 5th = 2, +1.
+  assert.deepStrictEqual(g.scored, { p1: 10, p0: 5, p2: 3 });
+  assert.deepStrictEqual(g.points, { p0: 5, p1: 10, p2: 3 });
+  assert.deepStrictEqual(g.result.map((r) => [r.id, r.place, r.pts, r.bonus]), [['4', 1, 0, 0], ['2', 2, 7, 3], ['1', 3, 5, 0], ['6', 4, 0, 0], ['3', 5, 2, 1], ['5', 6, 0, 0]]);
+  assert.deepStrictEqual(game.table(g), ['p1', 'p0', 'p2']);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
+  sober(t);
+  t.cleanup();
+});
+
+test('a championship over the races: standings between them, then the champion and phase over', () => {
+  const t = setup(game, 3, { races: 3 });
+  const g = t.room.game;
+  t.act(0, 'startRace');
+  finishAs(t, ['1', '2', '3', '4', '5', '6']); // p0 10, p1 7, p2 5
+  assert.strictEqual(g.phase, 'results');
+  t.act(1, 'nextRace');
+  assert.strictEqual(g.race, 1, 'only the host moves on');
+  t.act(0, 'nextRace').act(0, 'startRace');
   assert.strictEqual(g.race, 2);
-  assert.strictEqual(g.phase, 'betting');
-  assert.deepStrictEqual(Object.values(g.progress), [0, 0, 0, 0, 0, 0]);
-  // Last place off: just the bets.
-  const u = setup(game, 2, { lastSips: 0 });
-  u.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' }).act(0, 'startRace');
-  u.room.game.progress['1'] = u.room.game.length;
-  game.tick(u.room, u.ctx, () => 0.5);
-  assert.deepStrictEqual(u.drinks(), [0, 1]);
+  assert.deepStrictEqual(Object.values(g.progress), [0, 0, 0, 0, 0, 0], 'everyone back on the line');
+  assert.deepStrictEqual(g.hits, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 });
+  finishAs(t, ['3', '2', '4', '1', '5', '6']); // p2 10, p1 7, p0 3
+  assert.deepStrictEqual(g.points, { p0: 13, p1: 14, p2: 15 });
+  assert.deepStrictEqual(t.view(0).table, ['p2', 'p1', 'p0']);
+  assert.deepStrictEqual(g.wins, { p0: 1, p2: 1 });
+  t.act(0, 'nextRace').act(0, 'startRace');
+  finishAs(t, ['2', '5', '1', '3', '4', '6']); // p1 10, p0 5, p2 3 (sleigh 5 is a rival)
+  assert.strictEqual(g.phase, 'over');
+  assert.deepStrictEqual(g.points, { p0: 18, p1: 24, p2: 18 });
+  assert.strictEqual(g.winnerId, 'p1');
+  assert.strictEqual(t.view(2).winnerId, 'p1');
+  assert.deepStrictEqual(game.waitingOn(t.room), [], 'a finished game waits on nobody');
+  t.act(0, 'nextRace');
+  assert.strictEqual(g.phase, 'over');
+  assert.ok(t.room.feed.some((f) => /champion/.test(f.text)));
+  sober(t);
+  // Around the World moves on once it's over (it ends by itself), not between races.
+  const trip = require('../lib/trip');
+  assert.ok(!('sleighRace' in trip.DONE), 'no special case: it ends on over like most games');
+  assert.strictEqual(trip.isDone(g), true);
+  assert.strictEqual(trip.isDone({ ...g, phase: 'results' }), false);
+  // One race: over straight away.
+  const u = setup(game, 2, { races: 1 });
+  u.act(0, 'startRace');
+  finishAs(u, ['2', '1', '3', '4', '5', '6']);
+  assert.strictEqual(u.room.game.phase, 'over');
+  assert.strictEqual(u.room.game.winnerId, 'p1');
   t.cleanup();
   u.cleanup();
 });
 
-test('without riders, several can back one sleigh, nobody taps, and every sleigh flies itself', () => {
-  const t = setup(game, 2, { jockey: false });
+test('pass and play (riding off): the sleighs fly themselves and everyone predicts the winner', () => {
+  const t = setup(game, 3, { jockey: false, races: 3 });
   const g = t.room.game;
-  t.act(0, 'bet', { sleigh: '4' }); // a bet needs its sips without riders
-  assert.deepStrictEqual(g.bets, {});
-  t.act(0, 'bet', { sleigh: '4', sips: 1 }).act(1, 'bet', { sleigh: '4', sips: 2 });
+  assert.deepStrictEqual(g.owner, { 1: 'p0', 2: 'p1', 3: 'p2', 4: null, 5: null, 6: null }, 'everyone still has a sleigh');
+  assert.strictEqual(t.view(0).predicts, true);
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0', 'p1', 'p2'], 'everyone predicts, in turn');
+  t.act(0, 'predict', { sleigh: '9' });
+  assert.deepStrictEqual(g.predictions, {}, 'no such sleigh');
+  t.act(0, 'predict', { sleigh: '5' }).act(0, 'predict', { sleigh: '2' }); // changed their mind
+  t.act(1, 'predict', { sleigh: '2' }).act(2, 'predict', { sleigh: '1' });
+  assert.deepStrictEqual(g.predictions, { p0: '2', p1: '2', p2: '1' });
+  assert.strictEqual(t.view(0).myPrediction, '2');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'then the host starts');
   t.act(0, 'startRace').act(0, 'tap').act(0, 'drop');
-  assert.strictEqual(g.mult['4'], 1);
-  assert.strictEqual(g.lastDrop, null);
+  assert.strictEqual(g.mult['1'], 1, 'nobody taps');
+  assert.strictEqual(g.lastDrop, null, 'nobody drops');
+  t.act(0, 'predict', { sleigh: '3' });
+  assert.strictEqual(g.predictions.p0, '2', 'no changing it once they\'re off');
+  g.hits = { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 };
+  finishAs(t, ['2', '1', '3', '4', '5', '6']);
+  // The winner's predictors get 5, second place's 2; your own sleigh's place doesn't score.
+  assert.deepStrictEqual(g.predicted, { p0: 5, p1: 5, p2: 2 });
+  assert.deepStrictEqual(g.points, { p0: 5, p1: 5, p2: 2 });
+  assert.deepStrictEqual(g.wins, {});
+  // A whole race on the clock: every sleigh flies itself and has a go at the chimneys.
+  t.act(0, 'nextRace');
+  for (let i = 0; i < 3; i++) t.act(i, 'predict', { sleigh: '6' });
+  t.act(0, 'startRace');
   let ticks = 0;
   while (g.phase === 'race' && ticks++ < 1000) t.fireTimer();
   assert.ok(g.winner);
   assert.ok(g.ticks > 50 && g.ticks < 200, `race took ${g.ticks} ticks`);
   assert.ok(Object.values(g.dropped).some((d) => d.length), 'sleighs flying themselves have a go at the chimneys');
+  const want = g.winner === '6' ? 5 : g.result[1].id === '6' ? 2 : 0;
+  assert.ok(Object.values(g.predicted).every((n) => n === want));
+  sober(t);
   t.cleanup();
 });
 
-test('backers can rename their sleigh; names stay unique', () => {
+test('riders can rename their sleigh; names stay unique', () => {
   const t = setup(game, 2);
   const g = t.room.game;
-  t.act(0, 'style', { name: 'Nope' });
-  assert.strictEqual(g.sleighs[0].name, 'The Holly Jolly');
-  t.act(0, 'bet', { sleigh: '1' }).act(1, 'bet', { sleigh: '2' });
   t.act(0, 'style', { name: '  Silent   Night ' });
   assert.strictEqual(g.sleighs[0].name, 'Silent Night');
   t.act(1, 'style', { name: 'silent night' });
   assert.strictEqual(g.sleighs[1].name, 'Tinsel Express');
+  t.act(0, 'startRace').act(0, 'style', { name: 'Later' });
+  assert.strictEqual(g.sleighs[0].name, 'Silent Night', 'not mid-race');
   t.cleanup();
 });
 
-test('bots pick a free sleigh, tap (good ones faster), drop over chimneys, and finish the race', () => {
-  const t = setup(game, 3);
+test('bots ride their own sleigh: tap (good ones faster), drop over chimneys, and finish a championship', () => {
+  const t = setup(game, 3, { races: 3 });
   const g = t.room.game;
   for (const p of t.room.players) p.bot = 'baller';
-  t.act(0, 'bet', { sleigh: '1' });
-  for (let i = 0; i < 20; i++) assert.notStrictEqual(t.bot(1, 0.9).sleigh, '1');
-  t.act(1, 'bet', t.bot(1, 0.9)).act(2, 'bet', t.bot(2, 0.25));
-  assert.strictEqual(t.bot(0, 0.9).type, 'startRace', 'the host starts once everyone has a sleigh');
+  assert.strictEqual(t.bot(1, 0.9), null, 'nothing to do on the grid but wait');
+  assert.strictEqual(t.bot(0, 0.9).type, 'startRace', 'a bot host starts straight away with only bots');
   t.act(0, 'startRace');
   const delay = (skill) => {
     let sum = 0;
@@ -269,38 +363,53 @@ test('bots pick a free sleigh, tap (good ones faster), drop over chimneys, and f
   };
   assert.ok(delay(0.9) < delay(0.25) * 0.75, 'good riders tap quicker');
   // Over a chimney a good bot drops.
-  const mine = g.bets.p1.pick;
-  g.progress[mine] = g.chimneys[2];
+  g.progress['2'] = g.chimneys[2];
   let drops = 0;
   for (let i = 0; i < 50; i++) if (t.bot(1, 0.9).type === 'drop') drops++;
   assert.ok(drops > 28, `dropped ${drops} of 50`); // about 40 expected (79% each); 28 keeps a fluke under 1 in 10,000
-  g.progress[mine] = 0;
-  // Played out on the bots' own moves (with time passing), the race finishes.
+  g.progress['2'] = 0;
+  // Played out on the bots' own moves (with time passing), the championship finishes.
   const c = clock();
   try {
     let n = 0;
-    while (g.phase === 'race' && n++ < 3000) {
+    while (g.phase !== 'over' && n++ < 20000) {
       for (let i = 0; i < 3; i++) {
         const a = t.bot(i, [0.9, 0.6, 0.25][i]);
         if (a && a.type !== '_wait') { const { delay: d, ...move } = a; t.act(i, move.type, move); }
       }
       c.step(110);
-      if (n % 3 === 0) t.fireTimer();
+      if (g.phase === 'race' && n % 3 === 0) t.fireTimer();
     }
   } finally {
     c.restore();
   }
-  assert.ok(g.winner, 'someone won');
-  assert.ok(Object.values(g.dropped).some((d) => d.length), 'presents went down chimneys');
-  assert.ok(['payout', 'results'].includes(g.phase));
-  t.cleanup();
+  assert.strictEqual(g.phase, 'over');
+  assert.strictEqual(g.race, 3);
+  assert.ok(g.winnerId);
+  assert.ok(Object.values(g.points).reduce((a, b) => a + b, 0) > 0);
+  assert.ok(Object.values(g.hits).some((n) => n), 'presents went down chimneys');
+  sober(t);
+  // With a person in the room, a bot host gives them a moment on the grid first.
+  const u = setup(game, 2);
+  u.room.players[0].bot = 'baller';
+  assert.strictEqual(u.bot(0).type, '_wait');
+  // Predicting bots (riding off) pick a sleigh; the host starts once everyone has.
+  const v = setup(game, 2, { jockey: false });
+  for (const p of v.room.players) p.bot = 'baller';
+  assert.strictEqual(v.bot(0).type, 'predict');
+  v.act(0, 'predict', v.bot(0));
+  assert.strictEqual(v.bot(0), null, 'the host waits for the others');
+  v.act(1, 'predict', v.bot(1));
+  assert.strictEqual(v.bot(0).type, 'startRace');
+  for (const x of [t, u, v]) x.cleanup();
 });
 
 test('the view has what the screens draw', () => {
   const t = setup(game, 2);
   const v = t.view(0);
-  for (const k of ['sleighs', 'progress', 'vel', 'mult', 'chimneys', 'window', 'dropped', 'boost', 'gust', 'frost', 'length', 'jockey', 'drops', 'bets', 'myBet']) {
+  for (const k of ['sleighs', 'owner', 'mySleigh', 'predicts', 'predictions', 'myPrediction', 'progress', 'vel', 'mult', 'chimneys', 'window', 'dropped', 'hits', 'boost', 'gust', 'frost', 'length', 'jockey', 'drops', 'race', 'races', 'points', 'table', 'wins', 'scored', 'result', 'winnerId', 'pointsFor', 'dropBonus', 'predictFor']) {
     assert.ok(k in v, k);
   }
+  for (const k of ['bets', 'myBet', 'payout', 'drank', 'maxBet', 'lastSips']) assert.ok(!(k in v), k);
   t.cleanup();
 });

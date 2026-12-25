@@ -4,7 +4,9 @@
 // runs the screen isn't redrawn: every frame moves the camera, the strips (the hills slower, for
 // depth) and the sleighs, which run on smoothly between the server's updates as in Horse Race.
 // The TV's camera follows the leader; a rider's phone follows their own sleigh, with a big tap
-// area to urge the reindeer on and the Drop button, lit when they're over a chimney.
+// area to urge the reindeer on and the Drop button, lit when they're over a chimney. Points only
+// (a (Not) Bool game): between races the screens show what everyone scored and the championship,
+// and the TV's sidebar shows the championship (tvBoard).
 (() => {
   const { esc, name } = PB;
   let SLEIGHS = [];
@@ -63,12 +65,10 @@
       <path d="M -15 8.4 L 14 8.4 Q 20 8.4 20.4 3.6 Q 20.4 0.8 17.6 1.6" stroke="${gold}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
   }
 
-  // A sleigh's colour: its rider's, in jockey mode; else its own.
+  // A sleigh's colour: its player's; a rival's, its own.
   function colorOf(g, id) {
-    if (g.jockey) {
-      const rider = Object.keys(g.bets).find((p) => g.bets[p].pick === id);
-      if (rider) return PB.look(rider).color;
-    }
+    const pid = g.owner?.[id];
+    if (pid) return PB.look(pid).color;
     return SLEIGHS.find((x) => x.id === id)?.base || '#d8343f';
   }
 
@@ -340,69 +340,76 @@
     return `${Math.min(99, Math.round((g.progress[leader(g)] / g.length) * 100))}% of the way`;
   }
 
-  const backers = (s, id) => Object.entries(s.game.bets).filter(([, b]) => b.pick === id).map(([pid]) => pid);
+  const ownerOf = (g, id) => g.owner?.[id] || null;
+  const who = (id) => esc(PB.state.players?.find((p) => p.id === id)?.name ?? name(id));
   const placeOf = (g, id) => SLEIGHS.slice().sort((a, b) => g.progress[b.id] - g.progress[a.id]).findIndex((x) => x.id === id) + 1;
   const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
+  const raceOf = (g) => `Race ${g.race} of ${g.races}`;
+  // Who's flying a sleigh, for lists: their avatar, or a rival's tag.
+  const pilot = (g, id) => (ownerOf(g, id) ? PB.avatar(ownerOf(g, id), 'sm') : '<small class="sr-rival">rival</small>');
+  // Who predicted each sleigh would win.
+  const tipsters = (g, id) => Object.entries(g.predictions || {}).filter(([, x]) => x === id).map(([pid]) => pid);
 
-  // Sleighs in race order, with who's riding (or backed) each.
+  // Sleighs in race order, with who's flying each (and who predicted it).
   function standings(s) {
     const g = s.game;
     const order = SLEIGHS.slice().sort((a, b) => g.progress[b.id] - g.progress[a.id]);
     return order.map((h, i) => `
-      <div class="sr-stand ${g.winner === h.id ? 'won' : ''}">
+      <div class="sr-stand ${g.winner === h.id ? 'won' : ''} ${h.id === g.mySleigh && !PB.isTV && !PB.passAndPlay ? 'me' : ''}">
         <b class="sr-pos">${i + 1}</b>${chip(h)}<span class="sr-name">${esc(h.name)}</span>
-        ${s.phase !== 'betting' ? `<small class="sr-state">${s.phase === 'race' && g.frost === h.id ? '🧊' : ''}${s.phase === 'race' && g.boost[h.id]?.left ? (g.boost[h.id].factor > 1 ? '🎁' : '💤') : ''}${g.jockey && backers(s, h.id).length ? `×${g.mult[h.id].toFixed(1)}` : ''}</small>` : ''}
-        <span class="sr-backers">${backers(s, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</span>
+        <small class="sr-state">${s.phase === 'race' && g.frost === h.id ? '🧊' : ''}${s.phase === 'race' && g.boost[h.id]?.left ? (g.boost[h.id].factor > 1 ? '🎁' : '💤') : ''}${g.jockey && ownerOf(g, h.id) ? `×${g.mult[h.id].toFixed(1)}` : ''}${g.drops && g.hits?.[h.id] ? ` 🎁${g.hits[h.id]}` : ''}</small>
+        <span class="sr-backers">${pilot(g, h.id)}${tipsters(g, h.id).length ? `<small class="sr-tips">🔮${tipsters(g, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</small>` : ''}</span>
       </div>`).join('');
   }
 
-  // ---------- Screens ----------
-  let draft = null;
-  let draftFor = null;
-  const naming = { open: false, name: null, sleigh: null };
-
-  function bettingScreen(s) {
+  // The championship so far: everyone's points, best first.
+  function champTable(s, { title = '🏆 Championship' } = {}) {
     const g = s.game;
-    // (Per player too: in pass and play the phone goes round.)
-    if (draftFor !== `${g.race}:${s.me}`) { draft = { sleigh: g.myBet?.pick || null, sips: g.myBet?.sips || 1 }; draftFor = `${g.race}:${s.me}`; }
-    const changed = !g.myBet || g.myBet.pick !== draft.sleigh || g.myBet.sips !== draft.sips;
-    const missing = s.players.filter((p) => p.connected && !g.bets[p.id]);
-    const anyBets = Object.keys(g.bets).length > 0;
-    return `
-      <div class="turn">🛷 Race ${g.race}<span>${g.jockey ? 'Pick your sleigh' : 'Place your bets'} · ${routeName(g)} route</span></div>
-      ${scene(s)}
-      <div class="card sr-place">
-        ${g.jockey ? '<p class="center muted">🛷 One rider per sleigh: taking one bets on it. Tap to fly, drop presents down the glowing chimneys.</p>' : ''}
-        <div class="sr-pick">${SLEIGHS.map((h) => {
-          const takenBy = g.jockey && backers(s, h.id).find((id) => id !== s.me);
-          return `
-          <button class="${draft.sleigh === h.id ? 'selected' : ''}" data-sr="sleigh" data-sleigh="${h.id}" ${takenBy ? 'disabled' : ''}>
-            ${chip(h)}<span>${esc(h.name)}</span>
-            <small>${backers(s, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</small>
-          </button>`;
-        }).join('')}</div>
-        <div class="ld-qty">
-          <button class="secondary" data-sr="sips" data-step="-1" ${draft.sips <= 1 ? 'disabled' : ''}>−</button>
-          <b>${draft.sips}</b>
-          <button class="secondary" data-sr="sips" data-step="1" ${draft.sips >= g.maxBet ? 'disabled' : ''}>+</button>
-        </div>
-        <button data-act="bet" data-sleigh="${draft.sleigh || ''}" data-sips="${draft.sips}" ${draft.sleigh && changed ? '' : 'disabled'}>
-          ${!draft.sleigh ? 'Pick a sleigh' : !changed
-            ? `✓ ${PB.plural(g.myBet.sips, 'sip')} on ${esc(sleigh(g.myBet.pick).name)}`
-            : `Bet ${PB.plural(draft.sips, 'sip')} on ${esc(sleigh(draft.sleigh).name)}`}
-        </button>
-        <p class="center muted">Lose: drink your bet${g.lastSips ? ` (last place: +${PB.plural(g.lastSips, 'sip')})` : ''}. Win: hand out ${g.multiplier === 2 ? 'double it' : 'your bet'}.</p>
-      </div>
-      ${g.myBet ? namePanel(s) : ''}
-      ${missing.length ? `<p class="center muted">Still ${g.jockey ? 'picking' : 'betting'}: ${missing.map((p) => esc(name(p.id))).join(', ')}</p>` : ''}
-      ${s.isHost
-        ? `<button data-act="startRace" ${anyBets ? '' : 'disabled'} ${missing.length ? `data-confirm="${missing.length} still betting. Start anyway?"` : ''}>${anyBets ? '🔔 Start the race' : 'Waiting for bets'}</button>`
-        : `<p class="center muted">${esc(name(s.hostId))} starts the race once everyone has bet</p>`}`;
+    const ids = g.table.filter((id) => s.players.some((p) => p.id === id));
+    return `<div class="card sr-champ"><h2>${title}</h2>${ids.map((id, i) => `
+      <div class="sr-stand ${id === s.me && !PB.isTV && !PB.passAndPlay ? 'me' : ''} ${id === g.winnerId ? 'won' : ''}"><b class="sr-pos">${i + 1}</b>${PB.avatar(id, 'sm')}<span class="sr-name">${who(id)}
+        <small class="sr-state">${g.wins[id] ? `🏆×${g.wins[id]}` : ''}</small></span><b class="sr-pts">${PB.plural(g.points[id] || 0, 'pt')}</b></div>`).join('')}</div>`;
   }
 
-  // Rename the sleigh you've backed.
+  const scoring = (g) => (g.jockey
+    ? `Points by place: ${g.pointsFor.join(', ')}${g.drops ? ` · +${g.dropBonus} for every present down a chimney` : ''}`
+    : `The sleighs fly themselves: predict the winner for ${g.predictFor[0]} points (${g.predictFor[1]} if it comes 2nd)`);
+
+  // ---------- Screens ----------
+  const naming = { open: false, name: null, sleigh: null };
+
+  // Before each race: your sleigh (rename it), your prediction if you make one, and the host's
+  // start button.
+  function gridScreen(s) {
+    const g = s.game;
+    const mine = g.mySleigh && sleigh(g.mySleigh);
+    const missing = s.players.filter((p) => p.connected && (!g.jockey || !Object.values(g.owner).includes(p.id)) && !g.predictions[p.id]);
+    return `
+      <div class="turn">🛷 ${raceOf(g)}<span>${routeName(g)} route · ${g.chimneys.length} chimneys</span></div>
+      ${scene(s)}
+      <div class="card sr-place">
+        ${mine ? `<p class="center sr-mine">${chip(mine)} ${PB.passAndPlay ? `${who(s.me)}'s sleigh` : 'Your sleigh'}: <b>${esc(mine.name)}</b></p>` : ''}
+        ${g.jockey && mine ? '<p class="center muted">🛷 Tap to fly, and drop presents down the glowing chimneys.</p>' : ''}
+        ${g.predicts ? `
+          <p class="center"><b>🔮 Which sleigh will win?</b></p>
+          <div class="sr-pick">${SLEIGHS.map((h) => `
+            <button class="${g.myPrediction === h.id ? 'selected' : ''}" data-act="predict" data-sleigh="${h.id}">
+              ${chip(h)}<span>${esc(h.name)}</span><small>${pilot(g, h.id)}</small>
+            </button>`).join('')}</div>
+          <p class="center muted">${g.myPrediction ? `✓ You picked ${esc(sleigh(g.myPrediction).name)}` : 'Pick one'}</p>` : ''}
+        <p class="center muted">${scoring(g)}</p>
+      </div>
+      ${mine ? namePanel(s) : ''}
+      ${missing.length ? `<p class="center muted">Still predicting: ${missing.map((p) => esc(name(p.id))).join(', ')}</p>` : ''}
+      ${s.isHost
+        ? `<button data-act="startRace" ${missing.length ? `data-confirm="${missing.length} still predicting. Start anyway?"` : ''}>🔔 Start the race</button>`
+        : `<p class="center muted">${esc(name(s.hostId))} starts the race</p>`}
+      ${g.race > 1 ? champTable(s) : ''}`;
+  }
+
+  // Rename your sleigh.
   function namePanel(s) {
-    const h = sleigh(s.game.myBet.pick);
+    const h = sleigh(s.game.mySleigh);
     if (naming.sleigh !== h.id) { naming.sleigh = h.id; naming.name = null; }
     if (!naming.open) return `<button class="secondary sr-name-open" data-sr="name-open">${chip(h)} ✏️ Rename ${esc(h.name)}</button>`;
     return `
@@ -417,13 +424,13 @@
 
   function raceScreen(s) {
     const g = s.game;
-    const riding = !PB.isTV && g.jockey && g.myBet?.pick;
+    const riding = run.mine;
     return `
-      <div class="turn">🛷 Race ${g.race}<span>${riding ? `You're flying ${esc(sleigh(riding).name)} · <b id="sr-place">${ordinal(placeOf(g, riding))}</b>` : 'And they\'re off!'}</span></div>
+      <div class="turn">🛷 ${raceOf(g)}<span>${riding ? `You're flying ${esc(sleigh(riding).name)} · <b id="sr-place">${ordinal(placeOf(g, riding))}</b>` : 'And they\'re off!'}</span></div>
       ${scene(s)}
       ${riding ? `
         <div class="sr-controls">
-          ${g.drops ? '<button class="sr-drop" id="sr-drop" aria-label="Drop a present">🎁<b>DROP</b><small>over a glowing chimney</small></button>' : ''}
+          ${g.drops ? '<button class="sr-drop" id="sr-drop" aria-label="Drop a present">🎁<b>DROP</b><small>over a glowing chimney: +1 point</small></button>' : ''}
           <button class="sr-tap" id="sr-tap" style="--sc:${sleigh(riding).color}" aria-label="Tap to urge your reindeer on">
             <span class="sr-tap-big">TAP!</span><span class="sr-tap-mult" id="sr-mult">×${g.mult[riding].toFixed(2)}</span><small>Tap fast to fly. Past ×2 it gets hard.</small>
           </button>
@@ -431,22 +438,37 @@
         : `<div class="card sr-standings" id="sr-standings">${standings(s)}</div>`}`;
   }
 
+  // After a race: the winner, what everyone scored, and the championship. After the last one, the
+  // champion.
   function finishScreen(s) {
     const g = s.game;
+    const over = s.phase === 'over';
     const h = sleigh(g.winner);
-    const winners = backers(s, g.winner);
-    const last = g.lastPlaceId && sleigh(g.lastPlaceId);
+    const you = (id) => id === s.me && !PB.isTV && !PB.passAndPlay;
+    const champ = g.winnerId;
+    const mineScored = s.me in g.points ? g.scored?.[s.me] || 0 : null;
+    const head = over
+      ? `<div class="big">${PB.avatar(champ, 'lg')} ${you(champ) ? 'You\'re the champion!' : `${who(champ)} is the champion!`}</div>
+        <div class="sips">${PB.plural(g.points[champ] || 0, 'point')} after ${PB.plural(g.race, 'race')} · race ${g.race} won by ${esc(h.name)}</div>`
+      : `<div class="big">${chip(h)} ${esc(h.name)} wins!</div>
+        <div class="sips">${raceOf(g)} · ${ownerOf(g, g.winner) ? `flown by ${who(ownerOf(g, g.winner))}` : 'a rival'}${!PB.isTV && !PB.passAndPlay && mineScored != null ? ` · you scored ${PB.plural(mineScored, 'point')}` : ''}</div>`;
+    const rows = g.result.map((r) => {
+      const tips = tipsters(g, r.id);
+      const pts = r.pts + r.bonus;
+      return `
+        <div class="sr-stand ${r.id === g.winner ? 'won' : ''}"><b class="sr-pos">${r.place}</b>${chip(sleigh(r.id))}<span class="sr-name">${esc(sleigh(r.id).name)}
+          <small class="sr-state">${r.owner ? who(r.owner) : 'rival'}${g.jockey && r.owner && r.bonus ? ` · 🎁 ${r.hits} chimney${r.hits === 1 ? '' : 's'} +${r.bonus}` : ''}${tips.length ? ` · 🔮 ${tips.map((id) => `${who(id)}${g.predicted?.[id] ? ` +${g.predicted[id]}` : ''}`).join(', ')}` : ''}</small></span>
+          ${g.jockey && r.owner ? `<b class="sr-pts">+${pts}</b>` : ''}</div>`;
+    }).join('');
     return `
-      <div class="drink win sr-winner"><div class="big">${chip(h)} ${esc(h.name)} wins!</div>
-        <div class="sips">${winners.length ? `${g.jockey ? 'Flown' : 'Backed'} by ${winners.map((id) => esc(name(id))).join(', ')}` : 'Nobody backed them. Everyone drinks!'}</div>
-        ${last ? `<div class="sr-last">🐌 Last place: ${esc(last.name)} (${backers(s, last.id).map((id) => esc(name(id))).join(', ')}) +${PB.plural(g.lastSips, 'sip')}</div>` : ''}</div>
-      ${s.phase === 'payout' ? PB.handOut(s, `sr${g.race}`) : PB.raceDrinks(s)}
-      ${s.isHost
-        ? `<button data-act="nextRace" ${s.phase === 'payout' ? 'class="secondary" data-confirm="Some winners haven\'t handed out their sips. Start the next race anyway?"' : ''}>Next race</button>`
+      <div class="drink win sr-winner" style="--pc:${esc(over ? PB.look(champ).color : h.color)}">${head}</div>
+      ${PB.isTV || over ? '' : s.isHost
+        ? `<button data-act="nextRace">🛷 Next race (${g.race + 1} of ${g.races})</button>`
         : `<p class="center muted">${esc(name(s.hostId))} starts the next race…</p>`}
+      <div class="card sr-results"><h2>🏁 Race ${g.race}</h2>${rows}</div>
+      ${champTable(s, { title: over ? '🏆 Final standings' : '🏆 Championship' })}
       ${scene(s)}
-      <div class="card sr-standings">${standings(s)}</div>
-      ${PB.feed(4)}`;
+      ${PB.isTV ? '' : PB.feed(4)}`;
   }
 
   // Mid-race updates move things in place instead of redrawing the screen.
@@ -493,46 +515,50 @@
   PB.register('sleighRace', {
     reset() {
       Object.assign(run, { race: null, at: {}, from: {}, vel: {}, going: false, cam: null, mine: null, g: null, seenDrop: 0 });
-      draft = null;
-      draftFor = null;
       Object.assign(naming, { open: false, name: null, sleigh: null });
     },
     stage: '.sr-wrap',
-    tvStage: '.sr-wrap, .sr-standings, .drink, .ar-bets, .ar-give, .center.muted',
+    tvStage: '.sr-wrap, .sr-standings, .sr-results, .sr-champ, .drink, .center.muted',
     tvTable: false,
-    tvLeft: '.sr-standings, .ar-bets, .ar-give, .center.muted',
+    tvLeft: '.sr-standings, .sr-results, .sr-champ, .center.muted',
     tvBanner: '.sr-winner',
     tv(s) {
-      if (s.phase !== 'betting') return undefined;
+      if (s.phase !== 'grid') return undefined;
       const g = s.game;
       setup(s);
       return `
         ${scene(s)}
-        <div class="card sr-standings">${SLEIGHS.map((h) => {
-          const ids = backers(s, h.id);
-          return `<div class="sr-stand">${chip(h)}<span class="sr-name">${esc(h.name)}</span>
-            <span class="sr-backers">${ids.map((id) => `${PB.avatar(id, 'sm')} <b>${g.bets[id].sips}</b>`).join(' ')}</span></div>`;
-        }).join('')}</div>
-        <p class="center muted">${g.jockey ? 'Pick a sleigh to fly on your phone' : 'Place your bets on your phones'} · ${routeName(g)} route</p>`;
+        <div class="card sr-standings">${SLEIGHS.map((h) => `<div class="sr-stand">${chip(h)}<span class="sr-name">${esc(h.name)}</span>
+            <span class="sr-backers">${pilot(g, h.id)}${tipsters(g, h.id).length ? `<small class="sr-tips">🔮${tipsters(g, h.id).map((id) => PB.avatar(id, 'sm')).join('')}</small>` : ''}</span></div>`).join('')}</div>
+        <p class="center muted">🛷 ${raceOf(g)} · ${routeName(g)} route · ${esc(scoring(g))}</p>
+        ${g.race > 1 ? champTable(s) : ''}`;
+    },
+    // The TV's sidebar: the championship (in place of the drinks leaderboard: games/README.md).
+    tvBoard(s) {
+      const g = s.game;
+      return {
+        title: `🏆 Championship · ${raceOf(g)}`,
+        rows: g.table.filter((id) => s.players.some((p) => p.id === id)).map((id) => ({ id, value: g.points[id] || 0, note: g.wins[id] ? `🏆×${g.wins[id]}` : 'pts' })),
+      };
     },
     sounds(prev, s) {
       if (s.game.winner && !prev.game.winner) return ['win'];
       if (s.phase === 'race' && prev.phase !== 'race') return ['bell'];
       const d = s.game.lastDrop;
-      if (d && d.n !== prev.game.lastDrop?.n && d.hit && (PB.isTV || d.id === s.game.myBet?.pick)) return ['card'];
+      if (d && d.n !== prev.game.lastDrop?.n && d.hit && (PB.isTV || d.id === s.game.mySleigh)) return ['card'];
       return [];
     },
     render(s) {
       setup(s);
-      if (document.activeElement?.id === 'sr-name' && s.phase === 'betting') return null;
+      if (document.activeElement?.id === 'sr-name' && s.phase === 'grid') return null;
       const land = PB.landscape();
       const turned = land !== lastLand;
       lastLand = land;
       if (!turned && s.phase === 'race' && document.getElementById('sr-scene')?.classList.contains('running') && update(s)) return null;
       if (s.phase !== 'race') run.seenDrop = s.game.lastDrop?.n || 0;
-      if (s.phase === 'betting') return bettingScreen(s);
+      if (s.phase === 'grid') return gridScreen(s);
       if (s.phase === 'race') return raceScreen(s);
-      if (s.phase === 'payout' || s.phase === 'results') return finishScreen(s);
+      if (s.phase === 'results' || s.phase === 'over') return finishScreen(s);
       return '';
     },
     afterRender(s) {
@@ -546,16 +572,7 @@
       document.querySelectorAll('[data-sr]').forEach((b) => {
         b.onclick = () => {
           const what = b.dataset.sr;
-          if (what === 'sleigh') {
-            draft.sleigh = b.dataset.sleigh;
-            // Riders: taking a sleigh is your bet on it, the least there is, placed straight away
-            // (a bet you'd made keeps its size); raise it below.
-            if (s.game.jockey) {
-              draft.sips = s.game.myBet?.sips || 1;
-              PB.act('bet', { sleigh: draft.sleigh });
-            }
-          } else if (what === 'sips') draft.sips = Math.min(s.game.maxBet, Math.max(1, draft.sips + Number(b.dataset.step)));
-          else if (what === 'name-open') naming.open = true;
+          if (what === 'name-open') naming.open = true;
           else if (what === 'name-close') naming.open = false;
           else if (what === 'name-save') {
             const n = document.getElementById('sr-name').value.trim();
@@ -569,12 +586,12 @@
     },
   });
 
-  // The sleighs as this screen draws them (colours: their riders'), and whose this phone's is.
+  // The sleighs as this screen draws them (colours: their players'), and the one this phone flies.
   function setup(s) {
     const g = s.game;
     SLEIGHS = g.sleighs.map((h) => ({ ...h, base: h.color }));
     SLEIGHS.forEach((h) => { h.color = colorOf(g, h.id); });
-    run.mine = !PB.isTV && !PB.passAndPlay && g.jockey ? g.myBet?.pick || null : null;
+    run.mine = !PB.isTV && !PB.passAndPlay && g.jockey ? g.mySleigh || null : null;
   }
 
   // ---------- Styles ----------
@@ -648,9 +665,14 @@
 .sr-name { flex: 1; font-weight: 600; }
 .sr-state { color: var(--muted); font-variant-numeric: tabular-nums; }
 .sr-backers { display: flex; gap: 2px; align-items: center; }
+.sr-rival { color: var(--muted); font-style: italic; }
+.sr-tips { display: inline-flex; gap: 2px; align-items: center; margin-left: 4px; }
+.sr-stand.me { background: color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 10px; }
+.sr-pts { font-variant-numeric: tabular-nums; }
+.sr-champ, .sr-results { gap: 6px; }
+.sr-mine { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .sr-winner .big { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .sr-winner .sr-chip svg { width: 80px; height: 30px; }
-.sr-last { margin-top: 6px; font-size: 0.9rem; opacity: 0.9; }
 .sr-rename { gap: 8px; }
 .sr-rename-row { display: flex; gap: 8px; }
 .sr-rename-row input { flex: 1; min-width: 0; }

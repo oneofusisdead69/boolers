@@ -15,9 +15,9 @@ Phone-only party drinking games. One person creates a room on their phone, and e
 | Liar's Dice | ✅ Playable |
 | Shot Poker | ✅ Playable |
 | Horse Race | ✅ Playable |
-| Sleigh Race (reindeer sleighs over the rooftops: tap to fly, drop presents down chimneys) | ✅ Playable |
 | Ace Race | ✅ Playable |
 | Darts (drinking darts, 301/501, around the clock, cricket) | ✅ Playable |
+| Sleigh Race ((Not) Bool: fly your own reindeer sleigh over the rooftops, tap to fly, drop presents down chimneys; points over a championship) | ✅ Playable |
 | Bool Jeopardy (trivia board, buzz in; wrong answers go on your tab) | ✅ Playable |
 
 ### Darts
