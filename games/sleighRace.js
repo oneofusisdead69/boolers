@@ -1,4 +1,4 @@
-// Sleigh Race: a Flappy-Bird-style obstacle course over the snowy village at night. Everyone flies
+// Sleigh Race: a tap-to-fly obstacle course over the snowy village at night. Everyone flies
 // their own reindeer sleigh (in their colour) through the same course, scrolling right to left:
 // tap to lift, gravity pulls you down. Chimneys and rooftops rise from below, icicles and storm
 // clouds hang from above, and touching one (or the rooftops, or the top of the sky) is a crash:
@@ -288,7 +288,7 @@ function tick(room, ctx) {
 module.exports = {
   id: 'sleighRace',
   name: 'Sleigh Race',
-  description: '🛷 Flappy sleighs: tap to fly your reindeer sleigh through chimneys, icicles and storm clouds. It gets harder and harder; last one flying wins.',
+  description: 'Tap to fly your reindeer sleigh through chimneys, icicles and storm clouds. It gets harder and harder; last one flying wins.',
   rules: [
     'Tap anywhere to lift your sleigh; let go and it drops.',
     'Fly through the gaps: chimneys, rooftops, icicles and storm clouds. Touch anything and you\'re out.',

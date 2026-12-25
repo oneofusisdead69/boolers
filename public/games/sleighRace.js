@@ -1,5 +1,5 @@
 // Screens for Sleigh Race. Server logic: games/sleighRace.js
-// A Flappy-Bird-style course over the snowy village at night, drawn on a canvas: the sky (stars,
+// A tap-to-fly obstacle course over the snowy village at night, drawn on a canvas: the sky (stars,
 // the moon), far hills, the rooftops scrolling past below, and the obstacles (chimneys and houses
 // rising, icicles and storm clouds hanging). A flier's phone runs their own sleigh's flying here
 // (tap anywhere to lift; gravity pulls it down), checks for crashes against the course the server
