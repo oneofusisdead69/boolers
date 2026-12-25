@@ -7,6 +7,7 @@ Phone-only party drinking games. One person creates a room on their phone, and e
 |---|---|
 | Big Tom (Quiplash but worse) | ✅ Playable |
 | Gingerbread Judge (Christmas bake-off: ice a gingerbread person to the theme, vote; fewest votes drink) | ✅ Playable |
+| Naughty or Nice (Christmas "most likely to": secret votes, the Naughty list drinks, the Nice list hands out) | ✅ Playable |
 | Slevens (7-Eleven Doubles) | ✅ Playable |
 | Mad Max | ✅ Playable |
 | Ride the Bus | ✅ Playable |
