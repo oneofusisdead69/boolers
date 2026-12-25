@@ -278,6 +278,14 @@ test('bots fly (the better ones further), show up on every screen, and finish a 
     t.room.players.forEach((p, i) => { p.bot = levels[i]; });
     const signals = [];
     t.ctx.signal = (room, event, data) => signals.push({ event, data });
+    // A sleigh of their own first (any old one); then the bot host goes.
+    for (let i = 0; i < 3; i++) {
+      const pick = t.bot(i);
+      assert.strictEqual(pick.type, 'sleigh');
+      if (i === 0) assert.strictEqual(t.bot(0).type, 'sleigh', 'the host waits for its own sleigh too');
+      t.act(i, 'sleigh', pick);
+      if (i === 0) assert.strictEqual(t.bot(0), null, 'and for the other bots\' sleighs');
+    }
     assert.strictEqual(t.bot(1), null);
     assert.strictEqual(t.bot(0).type, 'go', 'a bot host starts straight away with only bots');
     const far = { p0: 0, p1: 0, p2: 0 };
@@ -302,6 +310,7 @@ test('bots fly (the better ones further), show up on every screen, and finish a 
     // With a person in the room, a bot host gives them a moment first.
     const u = setup(game, 2);
     u.room.players[0].bot = 'baller';
+    u.act(0, 'sleigh', u.bot(0));
     assert.strictEqual(u.bot(0).type, '_wait');
     u.cleanup();
     t.cleanup();
@@ -313,9 +322,149 @@ test('bots fly (the better ones further), show up on every screen, and finish a 
 test('the view has what the screens draw', () => {
   const t = setup(game, 2);
   const v = t.view(0);
-  for (const k of ['round', 'rounds', 'mode', 'order', 'obstacles', 'physics', 'startAt', 'fliers', 'flier', 'crash', 'y', 'result', 'points', 'table', 'wins', 'pointsFor', 'winnerId']) {
+  for (const k of ['round', 'rounds', 'mode', 'order', 'obstacles', 'physics', 'startAt', 'fliers', 'flier', 'crash', 'y', 'result', 'points', 'table', 'wins', 'pointsFor', 'winnerId', 'looks', 'myLook', 'sleighParts']) {
     assert.ok(k in v, k);
   }
   for (const k of ['bets', 'myBet', 'payout', 'drank', 'maxBet', 'lastSips']) assert.ok(!(k in v), k);
   t.cleanup();
+});
+
+test('sleighs: every part is checked against the lists, and anything unknown is the plain sleigh', () => {
+  const t = setup(game, 3);
+  const g = t.room.game;
+  t.act(0, 'sleigh', { style: 'rocket', paint: game.PAINTS[3], trim: game.TRIMS[1], coat: 'arctic', team: 4, deer: 'lights', cargo: 'puppy' });
+  assert.deepStrictEqual(g.looks.p0, { style: 'rocket', paint: game.PAINTS[3], trim: game.TRIMS[1], coat: 'arctic', team: 4, deer: 'lights', cargo: 'puppy' });
+  // Nonsense, wrong types and extras: each falls back on its own, and nothing else is kept.
+  t.act(1, 'sleigh', { style: 'spaceship', paint: 'red', trim: '<script>', coat: 'zebra', team: 8, deer: 'lasers', cargo: 'anvil', hitbox: 0.5, speed: 999 });
+  assert.deepStrictEqual(g.looks.p1, game.SLEIGH_LOOK, 'nothing it does not know');
+  t.act(1, 'sleigh', { style: 'bathtub', team: '1', deer: 'nose', cargo: { x: 1 }, coat: ['dark'] });
+  assert.deepStrictEqual(g.looks.p1, { ...game.SLEIGH_LOOK, style: 'bathtub', team: 1, deer: 'nose' }, 'a team as text still counts');
+  assert.deepStrictEqual(game.sleighLook(), game.SLEIGH_LOOK);
+  assert.deepStrictEqual(game.sleighLook(null ?? undefined), game.SLEIGH_LOOK);
+  for (const k of Object.keys(game.SLEIGH_LOOK)) assert.deepStrictEqual(game.sleighLook({ [k]: '__proto__' })[k], game.SLEIGH_LOOK[k], k);
+  // At least five styles, five coats, teams of 1, 2 and 4, and the extras asked for.
+  assert.ok(game.STYLES.length >= 5);
+  assert.deepStrictEqual(game.TEAMS, [1, 2, 4]);
+  assert.deepStrictEqual(game.COATS, ['brown', 'chestnut', 'dark', 'arctic', 'golden']);
+  assert.deepStrictEqual(game.DEER, ['none', 'nose', 'bells', 'scarves', 'hats', 'wreath', 'lights']);
+  assert.deepStrictEqual(game.CARGO, ['none', 'sack', 'tree', 'snowman', 'gifts', 'puppy']);
+  // Everyone sees everyone's sleigh (the plain one till they pick), their own as myLook, and the lists.
+  const v = t.view(2);
+  assert.strictEqual(v.looks.p0.style, 'rocket');
+  assert.deepStrictEqual(v.looks.p2, game.SLEIGH_LOOK);
+  assert.strictEqual(v.myLook, null, 'p2 has not picked');
+  assert.deepStrictEqual(t.view(0).myLook, g.looks.p0);
+  assert.deepStrictEqual(v.sleighParts, { styles: game.STYLES, paints: game.PAINTS, trims: game.TRIMS, coats: game.COATS, teams: game.TEAMS, deer: game.DEER, cargo: game.CARGO });
+  // Picking one is up to you: only the host is waited on, and it changes nothing else.
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
+  assert.strictEqual(g.phase, 'ready');
+  t.cleanup();
+});
+
+test('sleighs: kept round to round, not changed mid-flight, and they make no difference to the flying', () => {
+  const c = clock();
+  try {
+    const t = setup(game, 3, { rounds: 3 });
+    const g = t.room.game;
+    const plain = { ...game.HIT };
+    const course = (seed) => game.course(seed);
+    t.act(0, 'sleigh', { style: 'royal', team: 4, deer: 'hats', cargo: 'tree' });
+    t.act(1, 'sleigh', { style: 'bathtub', team: 1, deer: 'nose', cargo: 'snowman' });
+    const physics = JSON.stringify(t.view(0).physics);
+    launch(t, c, 10);
+    t.act(0, 'sleigh', { style: 'classic' });
+    assert.strictEqual(g.looks.p0.style, 'royal', 'not while flying');
+    // Everyone flies the same: the same hitbox and the same course, whatever their sleigh.
+    assert.strictEqual(JSON.stringify(t.view(1).physics), physics);
+    assert.deepStrictEqual(game.HIT, plain);
+    const [ox, top, gap] = g.obstacles[0];
+    assert.strictEqual(game.crashed(g.obstacles, ox + 0.05, top - 0.01), true);
+    assert.strictEqual(game.crashed(g.obstacles, ox + 0.05, top + gap / 2), false);
+    assert.deepStrictEqual(g.obstacles, course(g.seed));
+    t.act(2, 'crash', { x: 2 });
+    t.act(1, 'crash', { x: 3 });
+    t.fireTimer();
+    assert.strictEqual(g.phase, 'results');
+    assert.deepStrictEqual(g.result.map((r) => r.id), ['p0', 'p1', 'p2'], 'the order is the crashes\' alone');
+    // After the round ("Edit sleigh") it can change again; and it lasts into the next round.
+    t.act(1, 'sleigh', { style: 'toboggan', team: 2, deer: 'scarves', cargo: 'gifts', coat: 'golden' });
+    t.act(0, 'next');
+    assert.strictEqual(g.round, 2);
+    assert.deepStrictEqual(g.looks.p0, { ...game.SLEIGH_LOOK, style: 'royal', team: 4, deer: 'hats', cargo: 'tree' });
+    assert.strictEqual(g.looks.p1.style, 'toboggan');
+    assert.strictEqual(t.view(2).looks.p1.coat, 'golden');
+    // Someone who's not flying (taking turns, someone else up) may change theirs meanwhile.
+    const u = setup(game, 2, { mode: 'turns' });
+    u.act(0, 'go');
+    c.step(3000);
+    u.fireTimer();
+    u.act(1, 'sleigh', { style: 'rocket' });
+    assert.strictEqual(u.room.game.looks.p1.style, 'rocket');
+    u.act(0, 'sleigh', { style: 'rocket' });
+    assert.ok(!u.room.game.looks.p0, 'not the one flying');
+    u.cleanup();
+    t.cleanup();
+  } finally {
+    c.restore();
+  }
+});
+
+test('sleighs: bots pick a random one, always a valid one', () => {
+  const t = setup(game, 2);
+  t.room.players[1].bot = 'npc';
+  const seen = new Set();
+  for (let n = 0; n < 200; n++) {
+    const move = game.randomLook();
+    assert.deepStrictEqual(game.sleighLook(move), move, 'valid as it is');
+    seen.add(`${move.style}/${move.team}/${move.deer}/${move.cargo}/${move.coat}`);
+  }
+  assert.ok(seen.size > 100, 'all sorts');
+  const move = t.bot(1);
+  assert.strictEqual(move.type, 'sleigh');
+  game.handle(t.room, t.player(1), move, t.ctx);
+  const look = t.room.game.looks.p1;
+  assert.ok(game.STYLES.includes(look.style) && game.COATS.includes(look.coat) && game.TEAMS.includes(look.team) && game.DEER.includes(look.deer) && game.CARGO.includes(look.cargo));
+  assert.strictEqual(t.bot(1), null, 'then nothing: it isn\'t the host');
+  // Taking turns, a bot up next picks its sleigh, then flies.
+  const u = setup(game, 2, { mode: 'turns' });
+  u.room.players[0].bot = 'npc';
+  assert.strictEqual(u.bot(0).type, 'sleigh');
+  u.act(0, 'sleigh', u.bot(0));
+  assert.deepStrictEqual(u.bot(0), { type: 'go' });
+  u.cleanup();
+  t.cleanup();
+});
+
+test('sleighs in pass and play: each player picks theirs on their turn, kept for each', () => {
+  const c = clock();
+  try {
+    // (Pass and play: whoever the game waits on holds the phone, and acts as them.)
+    const t = setup(game, 3, { mode: 'turns', rounds: 3 });
+    const g = t.room.game;
+    const holder = () => game.waitingOn(t.room)[0];
+    const styles = { p0: 'royal', p1: 'rocket', p2: 'bathtub' };
+    for (let k = 0; k < 3; k++) {
+      const id = holder();
+      assert.strictEqual(id, `p${k}`);
+      const i = Number(id.slice(1));
+      assert.strictEqual(t.view(i).myLook, null, 'not picked yet');
+      t.act(i, 'sleigh', { style: styles[id], team: [1, 2, 4][k], deer: 'bells' });
+      assert.strictEqual(t.view(i).myLook.style, styles[id], 'their own, in the view drawn for them');
+      t.act(i, 'go');
+      c.step(3000);
+      t.fireTimer();
+      c.step(10000);
+      t.act(i, 'crash', { x: 1 + k });
+      t.fireTimer();
+    }
+    assert.strictEqual(g.phase, 'results');
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(g.looks).map(([id, l]) => [id, [l.style, l.team]])), { p0: ['royal', 1], p1: ['rocket', 2], p2: ['bathtub', 4] });
+    t.act(0, 'next');
+    assert.strictEqual(g.round, 2);
+    assert.strictEqual(t.view(holder().slice(1) * 1).myLook.style, 'royal', 'still theirs next round');
+    assert.strictEqual(t.view(2).looks.p1.style, 'rocket');
+    t.cleanup();
+  } finally {
+    c.restore();
+  }
 });

@@ -18,7 +18,7 @@ const OPTIONAL = {
   rideTheBus: ['play'], // anyone holding a match plays it on the pyramid
   madMax: ['join'], // anyone with cards may pile into a war
   horseRace: ['ride'], // jockeys tap while the race runs itself
-  sleighRace: ['fly', 'crash'], // fliers send their height and crashes while the course scrolls
+  sleighRace: ['fly', 'crash', 'sleigh'], // fliers send their height and crashes while the course scrolls; picking a sleigh
   shotPoker: ['paid'], // a tab is paid straight away, though only the next deal waits for it
   boatRace: ['cheer'], // bots cheer from the side
   trackRacing: ['honk', 'car'], // a toot mid-race; picking a car on the grid
