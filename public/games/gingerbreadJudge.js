@@ -8,7 +8,7 @@
 
   // ---------- The blank cookie ----------
 
-  const LIMBS = [[200, 165, 200, 250, 118], [200, 190, 108, 228, 64], [200, 190, 292, 228, 64], [200, 250, 148, 332, 74], [200, 250, 252, 332, 74]];
+  const LIMBS = [[200, 176, 200, 236, 112], [200, 188, 88, 196, 72], [200, 188, 312, 196, 72], [186, 236, 140, 330, 76], [214, 236, 260, 330, 76]];
   const limbs = (stroke, extra, dx = 0, dy = 0) => LIMBS.map(([x1, y1, x2, y2, w]) =>
     `<line x1="${x1 + dx}" y1="${y1 + dy}" x2="${x2 + dx}" y2="${y2 + dy}" stroke="${stroke}" stroke-width="${w + extra}"/>`).join('');
   // A few darker flecks of spice, always in the same places.
@@ -19,12 +19,13 @@
     return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${1.2 + (i % 3) * 0.5}" fill="#8f5022" opacity=".45"/>`;
   }).join('');
   const COOKIE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
-    <defs><radialGradient id="b" gradientUnits="userSpaceOnUse" cx="200" cy="175" r="215"><stop offset="0" stop-color="#dc9a55"/><stop offset=".65" stop-color="#c57d3d"/><stop offset="1" stop-color="#a8622a"/></radialGradient></defs>
+    <defs><radialGradient id="b" gradientUnits="userSpaceOnUse" cx="200" cy="175" r="215"><stop offset="0" stop-color="#dc9a55"/><stop offset=".65" stop-color="#c57d3d"/><stop offset="1" stop-color="#a8622a"/></radialGradient>
+      <clipPath id="c"><g stroke-linecap="round">${limbs('#000', 0)}</g><circle cx="200" cy="98" r="56"/></clipPath></defs>
     <g stroke-linecap="round" fill="none">
-      ${limbs('rgba(70,35,10,.28)', 12, 5, 9)}<circle cx="205" cy="109" r="60" fill="rgba(70,35,10,.28)"/>
-      ${limbs('#8a4a1e', 10)}<circle cx="200" cy="100" r="59" fill="#8a4a1e"/>
-      ${limbs('url(#b)', 0)}<circle cx="200" cy="100" r="54" fill="url(#b)"/>
-    </g>${flecks}</svg>`;
+      ${limbs('rgba(70,35,10,.28)', 12, 5, 9)}<circle cx="205" cy="107" r="62" fill="rgba(70,35,10,.28)"/>
+      ${limbs('#8a4a1e', 10)}<circle cx="200" cy="98" r="61" fill="#8a4a1e"/>
+      ${limbs('url(#b)', 0)}<circle cx="200" cy="98" r="56" fill="url(#b)"/>
+    </g><g clip-path="url(#c)">${flecks}</g></svg>`;
   const COOKIE_URL = `url("data:image/svg+xml,${encodeURIComponent(COOKIE_SVG.replace(/\s+/g, ' '))}")`;
 
   // ---------- Styles (this game's own) ----------

@@ -281,10 +281,10 @@ function botCookie(skill) {
   for (const y of [170, 202, 234]) disc(200 + j(), y + j(), 10, INK[pick(colours)]);
   // Icing cuffs on the wrists and ankles.
   if (neat) {
-    zigzag(118, 222, 0.37, 0.93, 40, INK.white);
-    zigzag(282, 222, -0.37, 0.93, 40, INK.white);
-    zigzag(160, 318, 0.85, 0.53, 44, INK.white);
-    zigzag(240, 318, -0.85, 0.53, 44, INK.white);
+    zigzag(110, 194, 0.07, 1, 46, INK.white);
+    zigzag(290, 194, -0.07, 1, 46, INK.white);
+    zigzag(148, 314, 0.9, 0.44, 50, INK.white);
+    zigzag(252, 314, -0.9, 0.44, 50, INK.white);
   }
   // Something to say it's for the theme: a hat, a bow tie, glasses, a moustache, a scarf.
   const extras = shuffle(['hat', 'bow', 'glasses', 'tache', 'scarf']).slice(0, 1 + (Math.random() < skill ? 1 : 0));
