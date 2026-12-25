@@ -13,6 +13,13 @@ function bakeAll(t, except = []) {
 }
 // Voter i votes for baker `target`'s cookie.
 const vote = (t, i, target) => t.act(i, 'vote', { i: t.room.game.order.indexOf(target) });
+// Nobody ever drinks, and nothing in the feed talks of it.
+function noDrinks(t) {
+  assert.ok(t.drinks().every((n) => n === 0), 'nobody drinks');
+  const lines = t.room.feed.map((f) => f.text);
+  assert.ok(lines.every((l) => !/drink|sip/i.test(l)), `no drinking in the log: ${lines.join(' | ')}`);
+  assert.ok(!t.events.some((e) => /drink/i.test(e.event)), 'no drink alerts');
+}
 
 test('a round: decorate, judge, reveal; then the next round, and the champion after the last', () => {
   const t = setup(game, 3, { rounds: 3 });
@@ -28,14 +35,17 @@ test('a round: decorate, judge, reveal; then the next round, and the champion af
     vote(t, 0, 'p1').act(1, 'vote', { i: g.order.indexOf('p0') });
     vote(t, 2, 'p1');
     assert.strictEqual(g.phase, 'reveal');
-    t.act(1, 'give', { targetId: 'p2' });
+    // p1: 2 votes and the best cookie; p0: 1 vote; p2: none.
+    assert.deepStrictEqual(g.result.earned, { p0: 100, p1: 300, p2: 0 });
+    assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'just the host, to move on');
     t.act(0, 'next');
     if (r < 3) assert.strictEqual(g.round, r + 1);
   }
   assert.strictEqual(g.phase, 'over');
   assert.deepStrictEqual(g.champions, ['p1']);
   assert.strictEqual(g.winnerId, 'p1');
-  assert.strictEqual(g.points.p1, 6);
+  assert.deepStrictEqual(g.points, { p0: 300, p1: 900, p2: 0 }, 'the totals over the rounds');
+  noDrinks(t);
   const v = t.view(0);
   assert.strictEqual(v.best.length, 3);
   assert.strictEqual(v.best[0].id, 'p1', "the champion's best cookie first");
@@ -43,17 +53,23 @@ test('a round: decorate, judge, reveal; then the next round, and the champion af
   t.cleanup();
 });
 
-test('5 rounds when asked; the options come from the lobby', () => {
+test('5 rounds when asked; the options come from the lobby (and there are no sips)', () => {
+  assert.strictEqual(game.menu, 'notBool');
+  assert.deepStrictEqual(game.options.map((o) => o.id), ['rounds', 'time']);
+  assert.doesNotMatch([game.description, ...game.rules].join(' '), /drink|sip|shot|\btab\b/i);
   const t = setup(game, 3, { rounds: 5, time: 60, sips: 5 });
   const g = t.room.game;
   assert.strictEqual(g.rounds, 5);
   assert.strictEqual(g.time, 60);
-  assert.strictEqual(g.sips, 5);
+  assert.ok(!('sips' in g) && !('give' in g));
+  const v = t.view(0);
+  assert.ok(!('sips' in v) && !('giving' in v));
   assert.ok(t.room.deadline - Date.now() <= 60000 && t.room.deadline - Date.now() > 55000);
   for (let r = 0; r < 5; r++) { bakeAll(t); t.fireTimer(); if (g.phase === 'reveal' && t.room.timerFn) t.fireTimer(); t.act(0, 'next'); }
   assert.strictEqual(g.phase, 'over');
-  const bad = setup(game, 3, { rounds: '5', time: 7, sips: 100 });
-  assert.deepStrictEqual([bad.room.game.rounds, bad.room.game.time, bad.room.game.sips], [3, 90, 3], 'anything else: the defaults');
+  noDrinks(t);
+  const bad = setup(game, 3, { rounds: '5', time: 7 });
+  assert.deepStrictEqual([bad.room.game.rounds, bad.room.game.time], [3, 90], 'anything else: the defaults');
   t.cleanup();
   bad.cleanup();
 });
@@ -103,8 +119,8 @@ test('pass and play: the cookies come with the view (no server to fetch them fro
   t.cleanup();
 });
 
-test("the clock: whatever's sent is judged; anyone without a cookie drinks", () => {
-  const t = setup(game, 3, { sips: 2 });
+test("the clock: whatever's sent is judged; no cookie scores 0", () => {
+  const t = setup(game, 3);
   const g = t.room.game;
   t.act(0, 'cookie', { image: PNG }).act(1, 'cookie', { image: PNG });
   assert.strictEqual(g.phase, 'decorate');
@@ -119,8 +135,10 @@ test("the clock: whatever's sent is judged; anyone without a cookie drinks", () 
   vote(t, 2, 'p1');
   assert.strictEqual(g.phase, 'reveal');
   assert.deepStrictEqual(g.result.blank, ['p2']);
-  assert.deepStrictEqual(g.result.losers, ['p0']);
-  assert.deepStrictEqual(t.drinks(), [2, 0, 2]);
+  // p1: 2 votes, best cookie; p0: 1; p2: no cookie, nothing (even with a vote cast).
+  assert.deepStrictEqual(g.result.earned, { p0: 100, p1: 300, p2: 0 });
+  assert.deepStrictEqual(g.points, { p0: 100, p1: 300, p2: 0 });
+  noDrinks(t);
   t.cleanup();
 });
 
@@ -157,8 +175,8 @@ test("you can't vote for your own cookie (or a cookie that isn't there)", () => 
   t.cleanup();
 });
 
-test('fewest votes drink; the winner hands out the same (lib/give.js)', () => {
-  const t = setup(game, 4, { sips: 3 });
+test('points: 100 a vote, +100 for the best cookie; nothing to hand out', () => {
+  const t = setup(game, 4);
   const g = t.room.game;
   bakeAll(t);
   // p1: 2 votes, p2: 1, p3: 1, p0: 0.
@@ -168,73 +186,23 @@ test('fewest votes drink; the winner hands out the same (lib/give.js)', () => {
   vote(t, 3, 'p2');
   assert.strictEqual(g.phase, 'reveal');
   assert.deepStrictEqual(g.result.winners, ['p1']);
-  assert.deepStrictEqual(g.result.losers, ['p0']);
-  assert.deepStrictEqual(t.drinks(), [3, 0, 0, 0]);
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p1'], 'waiting on the winner');
-  assert.deepStrictEqual(t.view(0).giving, ['p1']);
-  t.act(2, 'give', { targetId: 'p3' });
-  assert.deepStrictEqual(t.drinks(), [3, 0, 0, 0], 'only the winner gives');
-  t.act(1, 'give', { targetId: 'p1' });
-  assert.deepStrictEqual(t.drinks(), [3, 0, 0, 0], 'not to themselves');
-  t.act(1, 'give', { alloc: JSON.stringify({ p2: 2, p3: 1 }) });
-  assert.deepStrictEqual(t.drinks(), [3, 0, 2, 1]);
+  assert.deepStrictEqual(g.result.earned, { p0: 0, p1: 300, p2: 100, p3: 100 });
+  assert.strictEqual(t.room.timerFn, null, 'no clock at the reveal');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'just the host');
   t.act(1, 'give', { targetId: 'p3' });
-  assert.deepStrictEqual(t.drinks(), [3, 0, 2, 1], 'once');
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'then the host');
-  t.cleanup();
-});
-
-test("a winner who doesn't hand out in time: at random; the host can skip the wait", () => {
-  const t = setup(game, 3, { sips: 2 });
-  const g = t.room.game;
-  bakeAll(t);
-  vote(t, 0, 'p1').act(1, 'vote', { i: g.order.indexOf('p0') });
-  vote(t, 2, 'p1');
-  assert.ok(t.room.timerFn, 'the give clock');
-  const before = t.drinks().reduce((a, b) => a + b, 0);
-  t.fireTimer();
-  assert.strictEqual(t.drinks().reduce((a, b) => a + b, 0), before + 2);
-  assert.strictEqual(t.drinks()[1], 0, 'none to the giver');
-  assert.deepStrictEqual(t.view(0).giving, []);
-  // Next round: the host skips straight past a winner's give.
-  t.act(0, 'next');
-  bakeAll(t);
-  vote(t, 0, 'p2').act(2, 'vote', { i: g.order.indexOf('p0') });
-  vote(t, 1, 'p2');
-  const mid = t.drinks().reduce((a, b) => a + b, 0);
-  t.act(0, 'next');
-  assert.strictEqual(t.drinks().reduce((a, b) => a + b, 0), mid + 2, 'handed out at random');
-  assert.strictEqual(g.round, 3);
-  t.cleanup();
-});
-
-test('ties: everyone on the fewest drinks; all square and everyone drinks, nobody wins', () => {
-  const t = setup(game, 4, { sips: 2 });
-  const g = t.room.game;
-  bakeAll(t);
-  // p1: 3, p2: 1, p0: 0, p3: 0.
-  vote(t, 0, 'p1');
-  vote(t, 3, 'p1');
-  vote(t, 1, 'p2');
-  vote(t, 2, 'p1');
+  t.act(0, 'skipGive');
   assert.strictEqual(g.phase, 'reveal');
-  assert.deepStrictEqual(g.result.losers.sort(), ['p0', 'p3']);
-  assert.deepStrictEqual(t.drinks(), [2, 0, 0, 2]);
-  assert.deepStrictEqual(g.result.winners, ['p1']);
-  t.act(1, 'give', { targetId: 'p0' });
-  t.act(0, 'next');
-  const before = t.drinks();
-  bakeAll(t);
-  for (let n = 0; n < 4; n++) vote(t, n, ids(t)[(n + 1) % 4]);
-  assert.ok(g.result.tied);
-  assert.deepStrictEqual(g.result.winners, []);
-  assert.deepStrictEqual(t.drinks(), before.map((n) => n + 2));
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p0'], 'nobody to wait for but the host');
+  const v = t.view(2);
+  assert.ok(v.cookies.every((c) => typeof c.votes === 'number' && c.by));
+  assert.strictEqual(v.result.earned.p1, 300);
+  assert.deepStrictEqual([v.votePoints, v.bonus], [game.VOTE_POINTS, game.BEST_BONUS]);
+  assert.ok(t.room.feed.some((f) => /best cookie/.test(f.text)));
+  noDrinks(t);
   t.cleanup();
 });
 
-test('two winners tied on top both hand out', () => {
-  const t = setup(game, 4, { sips: 2 });
+test('ties on top all get the bonus; all square, everyone does', () => {
+  const t = setup(game, 4);
   const g = t.room.game;
   bakeAll(t);
   vote(t, 0, 'p1');
@@ -242,9 +210,72 @@ test('two winners tied on top both hand out', () => {
   vote(t, 2, 'p1');
   vote(t, 3, 'p2');
   assert.deepStrictEqual(g.result.winners.sort(), ['p1', 'p2']);
-  assert.deepStrictEqual(game.waitingOn(t.room).sort(), ['p1', 'p2']);
-  t.act(1, 'give', { targetId: 'p0' }).act(2, 'give', { targetId: 'p0' });
-  assert.strictEqual(t.drinks()[0], 2 + 2 + 2, 'drank for fewest, and was given 2 by each');
+  assert.deepStrictEqual(g.result.earned, { p0: 0, p1: 300, p2: 300, p3: 0 });
+  assert.ok(!g.result.tied);
+  t.act(0, 'next');
+  bakeAll(t);
+  for (let n = 0; n < 4; n++) vote(t, n, ids(t)[(n + 1) % 4]);
+  assert.ok(g.result.tied);
+  assert.strictEqual(g.result.winners.length, 4);
+  assert.deepStrictEqual(g.result.earned, { p0: 200, p1: 200, p2: 200, p3: 200 });
+  assert.deepStrictEqual(g.points, { p0: 200, p1: 500, p2: 500, p3: 200 });
+  noDrinks(t);
+  t.cleanup();
+});
+
+test('no votes at all: nobody gets the bonus; one cookie alone is no contest', () => {
+  const t = setup(game, 3);
+  const g = t.room.game;
+  bakeAll(t);
+  t.act(0, 'moveOn');
+  assert.strictEqual(g.phase, 'reveal');
+  assert.deepStrictEqual(g.result.winners, []);
+  assert.deepStrictEqual(g.result.earned, { p0: 0, p1: 0, p2: 0 });
+  t.act(0, 'next');
+  t.act(1, 'cookie', { image: PNG });
+  t.fireTimer();
+  assert.strictEqual(g.phase, 'reveal', 'straight to the reveal');
+  assert.deepStrictEqual(g.result.earned, { p1: 0, p0: 0, p2: 0 });
+  assert.deepStrictEqual(g.result.blank.sort(), ['p0', 'p2']);
+  noDrinks(t);
+  t.cleanup();
+});
+
+test('the champion is whoever has the most points in all, not the best single round', () => {
+  const t = setup(game, 3, { rounds: 3 });
+  const g = t.room.game;
+  // Round 1: p0 sweeps (2 votes + bonus = 300). Rounds 2 and 3: p1 takes 2 votes and the bonus.
+  bakeAll(t);
+  vote(t, 1, 'p0'); vote(t, 2, 'p0'); vote(t, 0, 'p1');
+  assert.deepStrictEqual(g.result.earned, { p0: 300, p1: 100, p2: 0 });
+  t.act(0, 'next');
+  for (let r = 2; r <= 3; r++) {
+    bakeAll(t);
+    vote(t, 0, 'p1'); vote(t, 2, 'p1'); vote(t, 1, 'p2');
+    t.act(0, 'next');
+  }
+  assert.strictEqual(g.phase, 'over');
+  assert.deepStrictEqual(g.points, { p0: 300, p1: 700, p2: 200 });
+  assert.deepStrictEqual(g.champions, ['p1']);
+  assert.deepStrictEqual(g.bestOrder, ['p1', 'p0', 'p2'], 'the best cookies, the champion first');
+  assert.strictEqual(g.best.p0.votes, 2);
+  assert.strictEqual(game.waitingOn(t.room).length, 0);
+  noDrinks(t);
+  t.cleanup();
+});
+
+test('champions tied on points share the title', () => {
+  const t = setup(game, 4, { rounds: 3 });
+  const g = t.room.game;
+  for (let r = 0; r < 3; r++) {
+    bakeAll(t);
+    vote(t, 0, 'p1'); vote(t, 1, 'p2'); vote(t, 2, 'p1'); vote(t, 3, 'p2');
+    t.act(0, 'next');
+  }
+  assert.strictEqual(g.phase, 'over');
+  assert.deepStrictEqual(g.champions.sort(), ['p1', 'p2']);
+  assert.strictEqual(g.winnerId, null);
+  noDrinks(t);
   t.cleanup();
 });
 
@@ -298,11 +329,8 @@ test('a player leaving: nobody waits on them', () => {
   assert.strictEqual(g.phase, 'judge');
   t.disconnect(2);
   assert.strictEqual(g.phase, 'reveal', "p2's vote isn't waited for");
-  assert.ok(!g.result.blank.includes('p3'), "who's gone doesn't drink");
-  // p1 and p2 tied on top, but p2's gone: only p1 hands out. Then p1 leaves too: on to the host.
+  assert.ok(!g.result.blank.includes('p3'), "who's gone isn't counted as no cookie");
   assert.deepStrictEqual(g.result.winners.sort(), ['p1', 'p2']);
-  assert.deepStrictEqual(game.waitingOn(t.room), ['p1']);
-  t.disconnect(1);
   assert.deepStrictEqual(game.waitingOn(t.room), [t.room.hostId]);
   t.cleanup();
 });
@@ -310,7 +338,6 @@ test('a player leaving: nobody waits on them', () => {
 test('pass and play: each baker in turn, with the clock to themselves; votes in turn, no clock', () => {
   const t = setup(game, 3, { time: 60 });
   t.room.code = 'LOCAL';
-  t.ctx.giveMs = 0;
   const g = t.room.game;
   assert.deepStrictEqual(game.waitingOn(t.room), ['p0', 'p1', 'p2']);
   t.act(0, 'cookie', { image: PNG });
@@ -330,7 +357,12 @@ test('pass and play: each baker in turn, with the clock to themselves; votes in 
   assert.deepStrictEqual(game.waitingOn(t.room), ['p2']);
   vote(t, 2, 'p0');
   assert.strictEqual(g.phase, 'reveal');
-  assert.deepStrictEqual(g.result.blank, ['p1'], 'out of time: no cookie, drinks');
+  assert.deepStrictEqual(g.result.blank, ['p1'], 'out of time: no cookie');
+  assert.strictEqual(g.result.earned.p1, 0, 'no cookie, no points');
+  assert.deepStrictEqual(game.waitingOn(t.room), ['p0']);
+  t.act(0, 'next');
+  assert.strictEqual(g.round, 2);
+  noDrinks(t);
   t.cleanup();
 });
 
@@ -370,5 +402,7 @@ test('bots alone finish the game', () => {
   }
   assert.strictEqual(t.room.game.phase, 'over');
   assert.strictEqual(t.view(0).best.length, 3);
+  assert.ok(Object.values(t.room.game.points).every((n) => n % 100 === 0));
+  noDrinks(t);
   t.cleanup();
 });
