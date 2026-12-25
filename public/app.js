@@ -413,6 +413,7 @@ function renderHome() {
         <a class="btn-link" href="/play/local.html?game=liarsDice">🤥 Liar's Dice</a>
         <a class="btn-link" href="/play/local.html?game=shotPoker">☠️ Shot Poker</a>
         <a class="btn-link" href="/play/local.html?game=horseRace">🏇 Horse Race</a>
+        <a class="btn-link" href="/play/local.html?game=sleighRace">🛷 Sleigh Race</a>
         <a class="btn-link" href="/play/local.html?game=aceRace">♠️ Ace Race</a>
         <a class="btn-link" href="/play/local.html?game=boatRace">🚣 Boat Race</a>
         <a class="btn-link" href="/play/local.html?game=beerPong">🏓 Beer Pong</a>
