@@ -90,8 +90,8 @@ Shared helpers a game can `require`:
 | `lib/random.js` | `shuffle(list)`, `gauss()`, `pick(list)`, `clamp(n, lo, hi)`, `steady(...parts)` (the same number in [0, 1) for the same parts) |
 | `lib/options.js` | `optionValues(declared, options)` |
 | `lib/teams.js` | `TEAMS` (names, colours), `deal(ids, count)`, `teamOf(g, id)`, `move(g, id)`, `join(g, id)`, `view(g)` for games kept in `g.teams` |
-| `lib/betting.js` | Betting sips on a race and paying out (Ace Race, Horse Race, Sleigh Race) |
-| `lib/race.js` | Races with riders (Horse Race, Sleigh Race): `softBoost` (no top speed, but each gain past ×2 is worth exponentially less), `placeBet` (one rider per racer; taking one bets the least on it), `full`, `botBet` |
+| `lib/betting.js` | Betting sips on a race and paying out (Ace Race, Horse Race) |
+| `lib/race.js` | Horse Race's riders: `softBoost` (no top speed, but each gain past ×2 is worth exponentially less), `placeBet` (one rider per racer; taking one bets the least on it), `full`, `botBet` |
 | `lib/give.js` | Handing out sips: `give(room, ctx, fromId, action, total, reason)` takes the phone's `{ targetId }` (all to one) or `{ alloc }` (a split); `clock(room, ctx, onTimeout)` and `auto(...)` so a quiet giver's sips go out at random (`ctx.giveMs`, none in pass and play). Pair it with `PB.giveSips` and a host-only `skipGive` action |
 | `lib/bots.js` | `pickHuman(room, exceptId, candidates)`: who a bot hands sips to |
 

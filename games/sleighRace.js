@@ -1,370 +1,443 @@
-// Sleigh Race: six reindeer-drawn sleighs race across the night sky over a snowy village. Everyone
-// bets sips on a sleigh, as in Horse Race (lib/betting.js): losers drink their bet, winners hand
-// out theirs (or double), and whoever backed the sleigh that came in last of the backed ones can
-// drink a little extra.
+// Sleigh Race: a Flappy-Bird-style obstacle course over the snowy village at night. Everyone flies
+// their own reindeer sleigh (in their colour) through the same course, scrolling right to left:
+// tap to lift, gravity pulls you down. Chimneys and rooftops rise from below, icicles and storm
+// clouds hang from above, and touching one (or the rooftops, or the top of the sky) is a crash:
+// out for the round. It gets harder the further it goes: faster, narrower gaps, obstacles closer
+// together. Last sleigh flying wins the round. Points only (Sleigh Race is in the (Not) Bool menu,
+// nothing to drink): 10, 7, 5, 3, 2, 1 by how long you lasted, over a few rounds; the most points
+// at the end is the champion.
 //
-// Riders (on by default): each sleigh takes one rider, and taking a sleigh bets the least on it.
-// Tapping urges your reindeer on: every tap adds a little speed, and left alone they ease back
-// below cruising pace. There's no top speed, but each gain past ×2 is worth exponentially less
-// (lib/race.js, the jockey rule from Horse Race). Sleighs nobody rides (and every sleigh with
-// riders off, or in pass and play) fly themselves: a steady pace with the odd burst or lull.
+// The flying happens on each phone, not here: lag would make it unplayable. The course is the
+// server's (made from a seed, sent in the view, the same for everyone), and how far along it a
+// sleigh is depends only on time since the start (distanceAt), so every phone and the TV agree
+// where everyone is. Phones send their height a few times a second (`fly`, never broadcast) and a
+// `crash` with how far they got; the server relays the heights to every screen (ctx.signal
+// 'cars', each tick) and decides the order sleighs went out in. A crash can't claim to be further
+// along than the time allows (a phone that says so is held to what it could have flown), and a
+// phone that goes quiet (gone, or locked) has crashed where it was last seen.
 //
-// Along the route are glowing chimneys, at the same spots for every sleigh. Tap Drop while your
-// sleigh is over one to drop a present down it for a short burst of speed; drop anywhere else (or
-// on a chimney you've already done) and the sleigh stalls for a moment. Now and then a wind gust
-// pushes the whole field forward or back (the same distance for everyone), and a frosty patch
-// slows one sleigh for a few seconds. All of it is decided here, on the server.
+// Bots fly here: each one is due to crash into an obstacle at a distance drawn from its skill (the
+// better, the later), steering for the gaps till then so the TV shows them flying, and sends its
+// crash (bot()) when it gets there, as a phone would.
+//
+// "Take turns" (and always in pass and play, on one phone): one sleigh at a time flies the same
+// course, and the furthest flight wins the round, with the same points by rank.
 
-const betting = require('../lib/betting');
-const race = require('../lib/race');
 const { optionValues } = require('../lib/options');
+const { isActive } = require('../lib/turns');
+const { LEVELS } = require('../lib/bots');
 
-const SLEIGHS = [
-  { id: '1', name: 'The Holly Jolly', color: '#d8343f', coat: 'brown' },
-  { id: '2', name: 'Tinsel Express', color: '#2f9e5b', coat: 'tan' },
-  { id: '3', name: 'Jingle Jet', color: '#e8b84a', coat: 'dark' },
-  { id: '4', name: 'Mistletoe Mile', color: '#3d7cff', coat: 'grey' },
-  { id: '5', name: 'The Eggnog Rocket', color: '#9b5cff', coat: 'brown' },
-  { id: '6', name: 'Frostbite Flyer', color: '#f2f2f2', coat: 'tan', glow: true }, // a glowing nose up front
-];
-const IDS = SLEIGHS.map((s) => s.id);
-const sleighName = (g, id) => g.sleighs.find((s) => s.id === id)?.name ?? '?';
+// ---------- The course ----------
+// The world is 1 high: 0 is the top of the sky, GROUND the rooftops. Distance is in the same
+// units (screens show it ×10, in metres).
+const GROUND = 0.9;
+const START_Y = 0.42;
+const GRAVITY = 2.4; // units/s²
+const FLAP = -0.72; // a tap sets the climb to this
+const MAX_FALL = 1.3;
+const HIT = { w: 0.05, h: 0.022 }; // half the sleigh's hitbox, round where it's drawn
+const WIDTH = 0.12; // every obstacle's width
+const FIRST = 1.5; // where the first obstacle is
+const END = 150; // where the course stops (nobody gets there: it's unflyable long before)
 
-// The race runs in ticks. Distance is in "legs" of the route (the Route option is how many);
-// speeds in legs a second: a leg takes about 22 seconds at cruising pace.
-const TICK_MS = 300;
-const DT = TICK_MS / 1000;
-const PACE = { normal: 1 / 22, fast: 1 / 14 };
-const FORM = 0.04; // each sleigh flies up to 4% faster or slower than the pace this race
-const RESPONSE = 0.35; // how quickly a sleigh's speed moves toward what it's aiming for each tick
-const WOBBLE = 0.04; // random wobble in speed each tick, as a share of the pace
+// Speed creeps up with distance, to a top speed: v = V0 + ACCEL·x, so x(t) = V0/ACCEL·(e^(ACCEL·t) − 1).
+const V0 = 0.38;
+const ACCEL = 0.011;
+const VMAX = 1.1;
+const X_TOP = (VMAX - V0) / ACCEL; // where it reaches top speed
+const T_TOP = Math.log(VMAX / V0) / ACCEL; // and when
+const speedAt = (x) => Math.min(VMAX, V0 + ACCEL * x);
+const distanceAt = (t) => (t <= 0 ? 0 : t < T_TOP ? (V0 / ACCEL) * (Math.exp(ACCEL * t) - 1) : X_TOP + (t - T_TOP) * VMAX);
+// The time a distance is reached (distanceAt the other way round).
+const timeAt = (x) => (x < X_TOP ? Math.log(1 + (x * ACCEL) / V0) / ACCEL : T_TOP + (x - X_TOP) / VMAX);
+// The gaps narrow and the obstacles close up, to their tightest by about x = 35 (a minute in).
+const gapAt = (x) => Math.max(0.19, 0.4 - 0.006 * x);
+const spacingAt = (x) => Math.max(0.55, 1 - 0.012 * x);
+const MAX_SHIFT = 0.26; // how far one gap's middle can be from the last one's
+const EDGE = 0.06; // gaps keep this far from the top of the sky and the rooftops
 
-// Riders: each tap adds TAP to the sleigh's speed multiplier (less and less past ×2), and every
-// tick the multiplier eases a share of the way back down to REST. Tapping about five times a
-// second holds ×1.5; flat out (TAP_GAP_MS apart) about ×2.2. An idle rider drifts down to ×0.85.
-const TAP = 0.045;
-const REST = 0.85;
-const EASE = 0.1;
-const TAP_GAP_MS = 90;
-const tapAfter = (mult) => race.softBoost(mult, TAP);
-
-// Sleighs that fly themselves: a steady ×1.4, with now and then a burst or a lull, like Horse
-// Race's horses.
-const AUTO = 1.4;
-const SURGE_CHANCE = 0.04;
-const BURST = [1.15, 1.3];
-const LULL = [0.8, 0.9];
-const SURGE_TICKS = [4, 10];
-const AUTO_DROP = 0.65; // how often a sleigh flying itself hits a chimney
-
-// Chimneys: about five a leg, at the same spots for everyone. A drop counts within WINDOW (legs)
-// of one; it's a burst of BOOST for BOOST_TICKS. A miss stalls the sleigh at STALL for STALL_TICKS.
-const CHIMNEYS_PER_LEG = 5;
-const WINDOW = 0.024;
-const BOOST = 1.5;
-const BOOST_TICKS = 5;
-const STALL = 0.55;
-const STALL_TICKS = 3;
-const DROP_GAP_MS = 600; // no spamming the Drop button
-
-// Wind and frost. A gust pushes every sleigh the same distance (GUST × the pace each tick) forward
-// or back for a few seconds; a frosty patch slows one sleigh to FROST. Each waits a while after the
-// last one, and none come in the first few seconds.
-const GUST = 0.4;
-const GUST_CHANCE = 0.03;
-const GUST_TICKS = [6, 10];
-const GUST_GAP = 25;
-const FROST = 0.6;
-const FROST_CHANCE = 0.025;
-const FROST_TICKS = [6, 9];
-const FROST_GAP = 20;
-const CALM_START = 12;
-
-// Chimney spots for a route this long: evenly spread, each nudged a little, none at the very start
-// or right on the line.
-function chimneys(length, rand = Math.random) {
-  const n = Math.round(length * CHIMNEYS_PER_LEG);
-  const first = 0.16;
-  const gap = (length - 0.12 - first) / Math.max(1, n - 1);
-  return Array.from({ length: n }, (_, i) => Math.round((first + i * gap + (rand() - 0.5) * gap * 0.4) * 1e4) / 1e4);
+// A seeded random number generator (mulberry32): the same course from the same seed.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-function newRace(room, ctx) {
+// The obstacles, in order: [x, top, gap, kind]. Above the gap (0 to top) hangs something (kind & 1:
+// a storm cloud, else icicles); below it (top + gap down to the rooftops) rises something (kind &
+// 2: a house, else a chimney).
+const r3 = (n) => Math.round(n * 1000) / 1000;
+function course(seed) {
+  const rand = seeded(seed);
+  const out = [];
+  let mid = 0.45;
+  for (let x = FIRST; x < END; x += spacingAt(x) * (0.9 + rand() * 0.2)) {
+    const gap = gapAt(x);
+    const lo = EDGE + gap / 2;
+    const hi = GROUND - EDGE - gap / 2;
+    mid = Math.min(hi, Math.max(lo, mid + (rand() * 2 - 1) * MAX_SHIFT));
+    out.push([r3(x), r3(mid - gap / 2), r3(gap), Math.floor(rand() * 4)]);
+  }
+  return out;
+}
+
+// Whether a sleigh at (x, y) is touching anything: the top of the sky, the rooftops or an obstacle.
+function crashed(obstacles, x, y) {
+  if (y - HIT.h < 0 || y + HIT.h > GROUND) return true;
+  for (const [ox, top, gap] of obstacles) {
+    if (ox > x + HIT.w) break;
+    if (ox + WIDTH < x - HIT.w) continue;
+    if (y - HIT.h < top || y + HIT.h > top + gap) return true;
+  }
+  return false;
+}
+
+// ---------- Rounds ----------
+const TICK_MS = 100;
+const COUNT_MS = 3000;
+const SETTLE_MS = 400; // after the last-but-one crash, a moment for a crash on the same frame to come in
+const TURN_END_MS = 1500; // taking turns: how long a crash shows before the next one's up
+const TIE = 0.03; // crashes this close (about a frame apart) share a place
+const SLACK_S = 0.75; // how far ahead of the clock a phone's crash may be (its clock, the network)
+const QUIET_MS = 2500; // a phone not heard from in this long has crashed
+const HUMAN_WAIT_MS = 10000; // a bot host gives the people this long before it starts a round
+const POINTS = [10, 7, 5, 3, 2, 1];
+
+const skillOf = (room, id) => LEVELS[room.players.find((p) => p.id === id)?.bot]?.skill ?? null;
+const now = () => Date.now();
+// Seconds since the start: by the clock, or by the ticks if they're somehow ahead (they never are
+// on a server, where timers only ever run late; in a test, with no time passing, they keep it going).
+const elapsed = (g) => Math.max((now() - g.startAt) / 1000, (g.ticks * TICK_MS) / 1000);
+const alive = (g) => g.fliers.filter((id) => !(id in g.crash));
+
+function newRound(room, ctx) {
   const g = room.game;
   ctx.clearTimer(room);
-  g.race += 1;
-  g.progress = Object.fromEntries(IDS.map((id) => [id, 0])); // in legs
-  g.vel = Object.fromEntries(IDS.map((id) => [id, 0])); // legs a second: everyone starts still
-  g.form = Object.fromEntries(IDS.map((id) => [id, 1 + (Math.random() * 2 - 1) * FORM]));
-  g.mult = Object.fromEntries(IDS.map((id) => [id, 1]));
-  g.surge = Object.fromEntries(IDS.map((id) => [id, { factor: 1, left: 0 }]));
-  g.boost = Object.fromEntries(IDS.map((id) => [id, { factor: 1, left: 0 }])); // a present's burst, or a stall
-  g.chimneys = g.drops ? chimneys(g.length) : [];
-  g.dropped = Object.fromEntries(IDS.map((id) => [id, []])); // chimneys each sleigh has done (by index)
-  g.lastDrop = null; // the latest drop, for the screens: { id, chimney, hit, n }
-  g.dropCount = 0;
-  g.gust = { dir: 0, left: 0, last: 0 };
-  g.frost = { id: null, left: 0, last: 0 };
-  g.lastTap = {};
-  g.lastDropAt = {};
+  g.round += 1;
+  g.seed = Math.floor(Math.random() * 2 ** 31);
+  g.obstacles = course(g.seed);
+  g.fliers = [];
+  g.crash = {}; // id -> how far they got
+  g.y = {}; // id -> height, last heard
+  g.x = {}; // id -> distance, last heard
+  g.seen = {};
+  g.botCrash = {};
+  g.startAt = null;
+  g.result = null;
+  g.flown = []; // take turns: who's flown this round
+  g.flier = g.mode === 'turns' ? nextFlier(room) : null;
+  g.readyAt = now();
+  g.phase = 'ready';
+}
+
+// Take turns: who flies next this round (in seat order), or null when everyone has.
+function nextFlier(room) {
+  const g = room.game;
+  return g.order.find((id) => isActive(room, id) && !g.flown.includes(id)) || null;
+}
+
+// Off they go: a countdown, then the course starts scrolling for everyone at once.
+function go(room, ctx) {
+  const g = room.game;
+  g.fliers = g.mode === 'turns' ? [g.flier] : room.players.filter((p) => p.connected).map((p) => p.id);
+  g.startAt = now() + COUNT_MS;
+  for (const id of g.fliers) {
+    g.y[id] = START_Y;
+    g.x[id] = 0;
+    g.seen[id] = g.startAt;
+    const skill = skillOf(room, id);
+    if (skill != null) g.botCrash[id] = botCrashAt(g, skill);
+  }
   g.ticks = 0;
-  g.lastPlaceId = null;
-  betting.reset(g);
-  g.phase = 'betting';
+  g.phase = 'countdown';
+  ctx.setTimer(room, COUNT_MS, () => {
+    g.phase = 'flying';
+    ctx.log(room, g.mode === 'turns' ? `🛷 ${ctx.name(room, g.flier)} takes off!` : `🛷 Round ${g.round} of ${g.rounds}: off they fly!`);
+    ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
+  });
 }
 
-// Who's steering each sleigh: its rider in jockey mode, else nobody (it flies itself).
-const riderOf = (g, id) => (g.jockey ? race.riderOf(g, id) : null);
-
-// The chimney a sleigh at `at` is over, if any it hasn't done yet: its index, or -1.
-function chimneyUnder(g, id, at) {
-  return g.chimneys.findIndex((c, i) => Math.abs(at - c) <= WINDOW && !g.dropped[id].includes(i));
+// Where a bot will crash: it lasts a while drawn from its skill (the better, the longer), into
+// the next obstacle after that.
+function botCrashAt(g, skill) {
+  const t = 8 + 55 * skill * (0.5 + Math.random());
+  const x = distanceAt(t);
+  const o = g.obstacles.find(([ox]) => ox >= x) || g.obstacles[g.obstacles.length - 1];
+  return o[0] - HIT.w + 0.005;
 }
 
-// A present goes down (or misses). `i` is the chimney's index, or -1 for none.
-function drop(room, ctx, id, i) {
+// A sleigh goes out, `x` along. (Once: a second crash changes nothing.)
+function crash(room, ctx, id, x) {
   const g = room.game;
-  const hit = i >= 0;
-  if (hit) g.dropped[id].push(i);
-  g.boost[id] = hit ? { factor: BOOST, left: BOOST_TICKS } : { factor: STALL, left: STALL_TICKS };
-  g.dropCount += 1;
-  g.lastDrop = { id, chimney: i, hit, n: g.dropCount };
+  if (g.phase !== 'flying' || !g.fliers.includes(id) || id in g.crash) return;
+  // No further along than the time allows.
+  const most = distanceAt(elapsed(g) + SLACK_S);
+  g.crash[id] = r3(Math.min(most, Math.max(0, Number(x) || 0)));
+  g.x[id] = g.crash[id];
+  ctx.log(room, `💥 ${ctx.name(room, id)} crashed at ${Math.round(g.crash[id] * 10)} m`);
+  const left = alive(g).length;
+  // Taking turns: a moment to see the crash before the phone goes to the next one.
+  if (g.mode === 'turns') ctx.setTimer(room, TURN_END_MS, () => endFlight(room, ctx));
+  else if (left === 0) endFlight(room, ctx);
+  // The last one flying wins: a moment first, for a crash on the same frame.
+  else if (left === 1 && g.fliers.length > 1 && !g.settling) {
+    g.settling = true;
+    ctx.setTimer(room, SETTLE_MS, () => endFlight(room, ctx));
+  }
+  return undefined;
 }
 
-function tick(room, ctx, rand = Math.random) {
+// The flight's over: next one up (taking turns), or the round's done.
+function endFlight(room, ctx) {
   const g = room.game;
-  if (g.phase !== 'race') return;
-  g.ticks += 1;
-  const pace = PACE[g.speed];
-  const between = ([lo, hi]) => lo + rand() * (hi - lo);
-
-  // The weather: a gust for everyone, a frosty patch for one.
-  if (g.weather) {
-    if (g.gust.left) g.gust.left -= 1;
-    else if (g.ticks > CALM_START && g.ticks - g.gust.last > GUST_GAP && rand() < GUST_CHANCE) {
-      g.gust = { dir: rand() < 0.5 ? 1 : -1, left: Math.round(between(GUST_TICKS)), last: g.ticks };
-      ctx.log(room, g.gust.dir > 0 ? '💨 A tailwind! The whole field is blown forward.' : '🌬️ A headwind! The whole field is pushed back.');
+  ctx.clearTimer(room);
+  g.settling = false;
+  if (g.mode === 'turns') {
+    g.flown.push(g.flier);
+    g.flier = nextFlier(room);
+    if (g.flier) {
+      g.readyAt = now();
+      g.phase = 'ready';
+      return;
     }
-    if (g.frost.left) g.frost.left -= 1;
-    else if (g.ticks > CALM_START && g.ticks - g.frost.last > FROST_GAP && rand() < FROST_CHANCE) {
-      const id = IDS[Math.floor(rand() * IDS.length)];
-      g.frost = { id, left: Math.round(between(FROST_TICKS)), last: g.ticks };
-      ctx.log(room, `🧊 ${sleighName(g, id)} hits a frosty patch!`);
-    }
-    if (!g.frost.left) g.frost.id = null;
   }
+  finishRound(room, ctx);
+}
 
-  for (const id of IDS) {
-    const rider = riderOf(g, id);
-    let aim = pace * g.form[id];
-    if (rider) {
-      // Left alone, the reindeer ease back toward REST.
-      g.mult[id] = Math.round((g.mult[id] + (REST - g.mult[id]) * EASE) * 1e6) / 1e6;
-      aim *= g.mult[id];
-    } else {
-      // Flying itself: a steady pace, the odd burst or lull, and a go at each chimney it passes.
-      const s = g.surge[id];
-      if (!s.left && rand() < SURGE_CHANCE) {
-        s.factor = rand() < 0.55 ? between(BURST) : between(LULL);
-        s.left = Math.round(between(SURGE_TICKS));
-      }
-      g.mult[id] = AUTO;
-      aim *= AUTO * (s.left ? s.factor : 1);
-      if (s.left) s.left -= 1;
-      const i = chimneyUnder(g, id, g.progress[id]);
-      if (i >= 0 && g.progress[id] >= g.chimneys[i]) {
-        if (rand() < AUTO_DROP) drop(room, ctx, id, i);
-        else g.dropped[id].push(i); // flown past: it doesn't try again
-      }
-    }
-    const b = g.boost[id];
-    if (b.left) { aim *= b.factor; b.left -= 1; }
-    if (g.frost.left && g.frost.id === id) aim *= FROST;
-    const wobble = (rand() * 2 - 1) * WOBBLE * pace;
-    g.vel[id] = Math.max(pace * 0.2, g.vel[id] + (aim - g.vel[id]) * RESPONSE + wobble);
-    // A gust pushes everyone the same distance (never backwards past a standstill).
-    const push = g.gust.left ? g.gust.dir * GUST * pace : 0;
-    g.progress[id] += Math.max(0, g.vel[id] + push) * DT;
-  }
+// The places: whoever's still flying first (together), then by how far they got. Crashes about a
+// frame apart share a place; places score 10, 7, 5, 3, 2, 1.
+function rank(entries) {
+  const sorted = entries.slice().sort((a, b) => b.x - a.x);
+  let place = 0;
+  return sorted.map((e, i) => {
+    const prev = sorted[i - 1];
+    if (!prev || !(Math.abs(prev.x - e.x) <= TIE || (prev.flying && e.flying))) place = i + 1;
+    return { ...e, rank: place, pts: POINTS[place - 1] || 0 };
+  });
+}
 
-  const done = IDS.filter((id) => g.progress[id] >= g.length);
-  if (done.length) {
-    // A photo finish goes to whoever got furthest.
-    const winner = done.reduce((a, b) => (g.progress[b] > g.progress[a] ? b : a));
-    ctx.clearTimer(room);
-    ctx.log(room, `🏆 ${sleighName(g, winner)} wins the race!`);
-    betting.settle(room, ctx, winner, (id) => sleighName(g, id));
-    lastPlace(room, ctx);
+function finishRound(room, ctx) {
+  const g = room.game;
+  const ids = g.mode === 'turns' ? g.flown : g.fliers;
+  const far = distanceAt(g.startAt ? elapsed(g) : 0);
+  const ranked = rank(ids.map((id) => (id in g.crash ? { id, x: g.crash[id] } : { id, x: r3(far), flying: true })));
+  g.result = ranked.map((r) => ({ ...r, outlived: ranked.filter((o) => o.rank > r.rank).length }));
+  for (const r of g.result) g.points[r.id] = (g.points[r.id] || 0) + r.pts;
+  const top = g.result.filter((r) => r.rank === 1).map((r) => r.id);
+  for (const id of top) g.wins[id] = (g.wins[id] || 0) + 1;
+  g.lastOrder = g.result.map((r) => r.id);
+  const names = top.map((id) => ctx.name(room, id)).join(' and ');
+  ctx.log(room, g.mode === 'turns'
+    ? `🏆 ${names} flew furthest in round ${g.round} (${Math.round(g.result[0].x * 10)} m)`
+    : `🏆 ${names} ${top.length > 1 ? 'share' : 'wins'} round ${g.round}: last ${top.length > 1 ? 'ones' : 'one'} flying!`);
+  for (const id of top) ctx.highlight(room, 'sleighFar', id, Math.round(g.result[0].x * 10), `🛷 ${ctx.name(room, id)} flew ${Math.round(g.result[0].x * 10)} m in Sleigh Race`);
+  if (g.round >= g.rounds) {
+    const champ = table(g)[0];
+    g.winnerId = champ;
+    g.phase = 'over';
+    ctx.log(room, `🏆 ${ctx.name(room, champ)} is the Sleigh Race champion, with ${g.points[champ]} points!`);
     return;
   }
-  ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
+  g.phase = 'results';
 }
 
-// Last place: of the sleighs someone backed (at least two), whoever backed the one furthest behind
-// drinks a little extra on top of their bet.
-function lastPlace(room, ctx) {
+// The championship table, best first: points, then rounds won, then the last round's order.
+function table(g) {
+  const last = g.lastOrder || [];
+  const at = (id) => (last.includes(id) ? last.indexOf(id) : last.length);
+  return Object.keys(g.points).sort((a, b) => g.points[b] - g.points[a] || (g.wins[b] || 0) - (g.wins[a] || 0) || at(a) - at(b));
+}
+
+// While they fly: the bots steer (and crash where they're due to), quiet phones are out, and
+// everyone's height goes to every screen.
+function tick(room, ctx) {
   const g = room.game;
-  const backed = IDS.filter((id) => Object.values(g.bets).some((b) => b.pick === id));
-  if (!g.lastSips || backed.length < 2) return;
-  const last = backed.reduce((a, b) => (g.progress[b] < g.progress[a] ? b : a));
-  g.lastPlaceId = last;
-  for (const [pid, b] of Object.entries(g.bets)) {
-    if (b.pick !== last) continue;
-    ctx.drink(room, pid, g.lastSips, `last place on ${sleighName(g, last)}`);
-    g.drank[pid] = (g.drank[pid] || 0) + g.lastSips;
+  if (g.phase !== 'flying') return undefined;
+  g.ticks += 1;
+  const t = elapsed(g);
+  const x = distanceAt(t);
+  const out = Object.keys(g.crash).length;
+  for (const id of alive(g)) {
+    if (id in g.botCrash) {
+      const due = g.botCrash[id];
+      // Steer for the middle of the gap ahead; just before the one it's due to hit, for its edge.
+      const o = g.obstacles.find(([ox]) => ox + WIDTH >= x - HIT.w);
+      if (o) {
+        const fatal = Math.abs(o[0] - HIT.w + 0.005 - due) < 1e-6 && o[0] - x < 0.5;
+        const aim = fatal ? (o[1] + o[2] / 2 > 0.45 ? o[1] - 0.02 : o[1] + o[2] + 0.02) : o[1] + o[2] / 2 + Math.sin(t * 3 + id.length) * o[2] * 0.15;
+        g.y[id] = r3(g.y[id] + (aim - g.y[id]) * (fatal ? 0.5 : 0.35));
+      }
+      g.x[id] = r3(x);
+      g.seen[id] = now();
+    } else if (!isActive(room, id) || now() - g.seen[id] > QUIET_MS) {
+      crash(room, ctx, id, g.x[id] || 0);
+    }
   }
+  if (g.phase !== 'flying' || (g.mode === 'turns' && alive(g).length === 0)) return undefined;
+  ctx.signal(room, 'cars', { sleighs: g.round, flier: g.flier, y: g.y, crash: g.crash });
+  if (!g.settling) ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
+  // (Only a crash needs everyone sent the whole state.)
+  return Object.keys(g.crash).length === out ? 'quiet' : undefined;
 }
 
 module.exports = {
   id: 'sleighRace',
   name: 'Sleigh Race',
-  description: 'Ride a reindeer sleigh over the rooftops: tap to fly, drop presents down chimneys, bet sips on the winner.',
+  description: '🛷 Flappy sleighs: tap to fly your reindeer sleigh through chimneys, icicles and storm clouds. It gets harder and harder; last one flying wins.',
   rules: [
-    'Bet sips on a sleigh (riding one bets on it).',
-    'Tap to urge your reindeer on: past ×2 every tap counts for less.',
-    'Hit Drop over a glowing chimney for a burst; miss and you stall.',
-    'Gusts push everyone; frost slows one sleigh.',
-    'Losers drink their bet; winners hand out theirs. Last place drinks extra.',
+    'Tap anywhere to lift your sleigh; let go and it drops.',
+    'Fly through the gaps: chimneys, rooftops, icicles and storm clouds. Touch anything and you\'re out.',
+    'It gets faster and tighter the further you go.',
+    'Last one flying wins the round. Points: 10, 7, 5, 3, 2, 1 by how long you lasted.',
+    'The most points after the last round is the champion.',
   ],
   minPlayers: 2,
-  order: 8.2, // next to Horse Race
-  SLEIGHS,
+  bestWithTv: true,
+  order: 9.6, // next to Track Racing
+  menu: 'notBool', // in the (Not) Bool Games menu: points only, nothing to drink
   options: [
-    { id: 'length', label: 'Route', default: 2, choices: [{ value: 1, label: 'Short' }, { value: 2, label: 'Medium' }, { value: 3, label: 'Long' }] },
+    { id: 'rounds', label: 'Rounds', default: 3, choices: [3, 5].map((n) => ({ value: n, label: `${n}` })) },
     {
-      id: 'jockey',
-      label: 'Ride your sleigh: one rider per sleigh, tap to fly',
-      default: true,
-      choices: [{ value: true, label: 'On' }, { value: false, label: 'Off' }],
+      id: 'mode',
+      label: 'Fly',
+      default: 'together',
+      choices: [{ value: 'together', label: 'Together: last one flying wins' }, { value: 'turns', label: 'Take turns: furthest flight wins' }],
     },
-    { id: 'drops', label: 'Chimney drops', default: true, choices: [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
-    { id: 'weather', label: 'Wind and frost', default: true, choices: [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
-    ...betting.options,
-    { id: 'lastSips', label: 'Last place drinks extra', default: 1, choices: [{ value: 0, label: 'Off' }, { value: 1, label: '1 sip' }, { value: 2, label: '2 sips' }] },
-    { id: 'speed', label: 'Race speed', default: 'normal', choices: [{ value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }] },
   ],
 
   start(room, ctx, options = {}) {
     Object.assign(room.game, {
       order: room.players.map((p) => p.id),
-      ...optionValues(module.exports.options, options), // length, jockey, drops, weather, maxBet, multiplier, lastSips, speed
-      sleighs: SLEIGHS.map((s) => ({ ...s })), // backers can rename theirs, for the whole game
-      race: 0,
+      ...optionValues(module.exports.options, options), // rounds, mode
+      round: 0,
+      points: Object.fromEntries(room.players.map((p) => [p.id, 0])), // the championship
+      wins: {},
+      winnerId: null,
+      lastOrder: null,
+      settling: false,
     });
-    newRace(room, ctx);
+    newRound(room, ctx);
   },
 
   handle(room, player, action, ctx) {
     const g = room.game;
     const me = player.id;
     const host = me === room.hostId;
-    const mine = g.bets[me]?.pick;
-    const riding = g.phase === 'race' && g.jockey && mine;
-
-    if (action.type === 'bet' && g.phase === 'betting') {
-      race.placeBet(g, me, action.sleigh, action.sips, IDS);
-    } else if (action.type === 'tap' && riding) {
-      const now = Date.now();
-      if (now - (g.lastTap[me] || 0) < TAP_GAP_MS) return 'quiet';
-      g.lastTap[me] = now;
-      g.mult[mine] = tapAfter(g.mult[mine]);
-      return 'quiet'; // the next tick sends it
-    } else if (action.type === 'drop' && riding && g.drops) {
-      const now = Date.now();
-      if (now - (g.lastDropAt[me] || 0) < DROP_GAP_MS) return;
-      g.lastDropAt[me] = now;
-      const i = chimneyUnder(g, mine, g.progress[mine]);
-      drop(room, ctx, mine, i);
-    } else if (action.type === 'startRace' && g.phase === 'betting' && host && Object.keys(g.bets).length) {
-      g.phase = 'race';
-      ctx.log(room, `🔔 Race ${g.race} is off over the rooftops!`);
-      ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
-    } else if (action.type === 'style' && g.phase === 'betting' && mine) {
-      // Rename the sleigh you've backed (names stay unique).
-      const s = g.sleighs.find((x) => x.id === mine);
-      const name = typeof action.name === 'string' ? action.name.replace(/\s+/g, ' ').trim().slice(0, 18) : '';
-      if (name && !g.sleighs.some((x) => x !== s && x.name.toLowerCase() === name.toLowerCase())) s.name = name;
-    } else if (action.type === 'give') {
-      betting.give(room, ctx, me, action, `${sleighName(g, g.winner)} won`);
-    } else if (action.type === 'skipGive' && host) {
-      betting.skip(room, ctx);
-    } else if (action.type === 'nextRace' && (g.phase === 'results' || g.phase === 'payout') && host) {
-      newRace(room, ctx);
+    if (action.type === 'fly') {
+      // Several a second from each flying phone: kept for the next tick's relay.
+      if (g.phase !== 'flying' || !alive(g).includes(me)) return 'quiet';
+      const y = Number(action.y);
+      if (Number.isFinite(y)) g.y[me] = r3(Math.min(1, Math.max(0, y)));
+      g.x[me] = r3(Math.min(distanceAt(elapsed(g) + SLACK_S), Math.max(0, Number(action.x) || 0)));
+      g.seen[me] = now();
+      return 'quiet';
+    }
+    if (action.type === 'crash') return crash(room, ctx, me, action.x);
+    if (action.type === 'go' && g.phase === 'ready' && (g.mode === 'turns' ? me === g.flier || host : host)) {
+      go(room, ctx);
+    } else if (action.type === 'next' && g.phase === 'results' && host) {
+      newRound(room, ctx);
     }
     return undefined;
   },
 
-  bot(room, me, ctx, skill) {
+  bot(room, me, ctx) {
     const g = room.game;
-    if (g.phase === 'betting') return race.botBet(room, me, ctx, skill, IDS, 'sleigh');
-    const mine = g.bets[me.id]?.pick;
-    if (g.phase === 'race' && g.jockey && mine) {
-      // Over a chimney: good riders drop nearly every time. Otherwise tap away, quicker the
-      // better they are; a bad rider now and then drops on nothing.
-      const now = Date.now();
-      const canDrop = g.drops && now - (g.lastDropAt[me.id] || 0) >= DROP_GAP_MS;
-      if (canDrop && chimneyUnder(g, mine, g.progress[mine]) >= 0 && Math.random() < 0.25 + 0.6 * skill) return { type: 'drop', delay: 60 };
-      if (canDrop && Math.random() < (1 - skill) * 0.03) return { type: 'drop', delay: 80 };
-      const rate = 3 + 7 * skill; // taps a second
-      return { type: 'tap', delay: Math.max(TAP_GAP_MS, Math.round((1000 / rate) * (0.8 + Math.random() * 0.4))) };
+    const host = room.hostId === me.id;
+    if (g.phase === 'ready') {
+      if (g.mode === 'turns') return g.flier === me.id ? { type: 'go' } : null;
+      if (!host) return null;
+      const wait = ctx.connectedPlayers(room).some((p) => !p.bot) ? HUMAN_WAIT_MS - (now() - g.readyAt) : 0;
+      return wait > 0 ? { type: '_wait', delay: wait } : { type: 'go' };
     }
-    if (g.phase === 'payout' && g.payout[me.id] && !g.payout[me.id].done) {
-      const alloc = betting.botAlloc(room, me.id, g.payout[me.id].total);
-      return alloc && { type: 'give', alloc };
+    // Flying: it crashes when it's due to (until then, nothing to do but look again then).
+    if (g.phase === 'flying' && me.id in g.botCrash && !(me.id in g.crash)) {
+      const due = g.botCrash[me.id];
+      const left = timeAt(due) - elapsed(g);
+      return left <= 0 ? { type: 'crash', x: due, delay: 0 } : { type: '_wait', delay: Math.max(50, Math.round(left * 1000)) };
     }
-    if (g.phase === 'results' && room.hostId === me.id) return { type: 'nextRace' };
+    if (g.phase === 'results' && host) return { type: 'next' };
     return null;
   },
 
-  check(room) {
-    betting.checkPayout(room);
-  },
-
-  // Betting and payout as in lib/betting.js. The race runs itself: riders tap when they like.
+  // Before a round, the host's move (taking turns: whoever's up); between rounds the host's. The
+  // flying runs on the clock.
   waitingOn(room) {
     const g = room.game;
-    if (g.phase === 'race') return [];
-    return betting.waitingOn(room, { full: race.full(g, IDS) });
+    if (g.phase === 'ready') return [g.mode === 'turns' ? g.flier : room.hostId].filter(Boolean);
+    if (g.phase === 'results') return [room.hostId];
+    return [];
+  },
+
+  // Someone leaving mid-flight has crashed; and a flight's tick lost in a restart carries on.
+  check(room, ctx) {
+    const g = room.game;
+    if (g.phase === 'flying') {
+      for (const id of alive(g)) if (!isActive(room, id)) crash(room, ctx, id, g.x[id] || 0);
+      if (g.phase === 'flying' && !room.timer) ctx.setTimer(room, TICK_MS, () => tick(room, ctx));
+    } else if (g.phase === 'ready' && g.mode === 'turns' && !isActive(room, g.flier)) {
+      g.flier = nextFlier(room);
+      if (!g.flier) finishRound(room, ctx);
+    }
   },
 
   onJoin(room, player) {
-    room.game.order.push(player.id);
+    const g = room.game;
+    if (!g.order.includes(player.id)) g.order.push(player.id);
+    g.points[player.id] ??= 0;
+    if (g.phase === 'ready' && g.mode === 'turns' && !g.flier) g.flier = nextFlier(room);
   },
 
   view(room, player) {
     const g = room.game;
     return {
-      ...betting.view(g, player.id),
-      race: g.race,
-      length: g.length,
-      speed: g.speed,
+      round: g.round,
+      rounds: g.rounds,
+      mode: g.mode,
+      order: g.order,
+      seed: g.seed,
+      obstacles: g.obstacles,
+      physics: { GROUND, START_Y, GRAVITY, FLAP, MAX_FALL, HIT, WIDTH, V0, ACCEL, VMAX, X_TOP, T_TOP },
       tickMs: TICK_MS,
-      jockey: g.jockey,
-      drops: g.drops,
-      weather: g.weather,
-      lastSips: g.lastSips,
-      sleighs: g.sleighs,
-      progress: g.progress,
-      vel: g.vel,
-      mult: g.mult,
-      chimneys: g.chimneys,
-      window: WINDOW,
-      dropped: g.dropped,
-      lastDrop: g.lastDrop,
-      boost: g.boost,
-      gust: g.gust.left ? g.gust.dir : 0,
-      frost: g.frost.left ? g.frost.id : null,
-      ticks: g.ticks,
-      lastPlaceId: g.lastPlaceId,
+      startAt: g.startAt,
+      fliers: g.fliers,
+      flier: g.flier,
+      flown: g.flown,
+      crash: g.crash,
+      y: g.y,
+      result: g.result,
+      // The championship: everyone's points, best first, and its champion once it's over.
+      points: g.points,
+      table: table(g),
+      wins: g.wins,
+      pointsFor: POINTS,
+      winnerId: g.winnerId,
     };
   },
 
-  tick,
-  chimneys,
-  tapAfter,
-  TAP_GAP_MS,
-  DROP_GAP_MS,
-  BOOST,
-  STALL,
-  WINDOW,
+  // For tests.
+  course,
+  crashed,
+  distanceAt,
+  speedAt,
+  gapAt,
+  spacingAt,
+  rank,
+  table,
+  POINTS,
+  GROUND,
+  WIDTH,
+  HIT,
+  START_Y,
+  GRAVITY,
+  FLAP,
+  MAX_FALL,
+  SLACK_S,
+  QUIET_MS,
+  TIE,
 };
