@@ -82,12 +82,9 @@
         switchable: (room) => room.game.phase === 'betting',
         holderLabel: () => 'Whose bet?',
       },
-      // One phone can't have six riders tapping: the sleighs fly themselves, as in Horse Race.
-      sleighRace: {
-        locked: { jockey: false },
-        switchable: (room) => room.game.phase === 'betting',
-        holderLabel: () => 'Whose bet?',
-      },
+      // One phone can't fly everyone's sleigh at once: they take turns on the same course, and
+      // the furthest flight wins the round (games/sleighRace.js).
+      sleighRace: { locked: { mode: 'turns' } },
       // After a hand, pick who's holding the phone to settle up.
       shotPoker: { switchable: (room) => room.game.phase === 'showdown' },
       // A war chance is anyone's to call, and anyone with cards may join a war before its terms

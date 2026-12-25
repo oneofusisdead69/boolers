@@ -4,10 +4,11 @@
 // Whatever's on a pad goes in by itself as the clock runs out, as in Big Tom's final.
 //
 // Then the judging: every cookie on one baking tray, no names, and everyone votes for their
-// favourite (never their own). Fewest votes drink (a tie for fewest: all of them); the most-voted
-// cookie's baker hands out the same number of sips (lib/give.js). Then who baked which, with their
-// votes as stars. After the rounds, the Bake-off champion (most votes in all), and everyone's best
-// cookie.
+// favourite (never their own). Points only (it's in the (Not) Bool menu: nobody drinks): every vote
+// a cookie gets is worth VOTE_POINTS, and the round's best cookie (the most votes; a tie on top, all
+// of them) gets BEST_BONUS more. No cookie, no points. Then who baked which, with their votes as
+// stars and the points they earned. After the rounds, the Bake-off champion (the most points in
+// all), and everyone's best cookie.
 //
 // A cookie is the icing only: a see-through PNG laid over the same blank cookie everywhere it's
 // shown, so it stays small (lib/drawing.js checks it, and serves it to phones once the judging's on).
@@ -18,11 +19,11 @@
 const { shuffle, pick } = require('../lib/random');
 const { optionValues } = require('../lib/options');
 const { isActive } = require('../lib/turns');
-const { pickHuman } = require('../lib/bots');
-const giving = require('../lib/give');
 const drawing = require('../lib/drawing');
 
 const VOTE_MS = 45 * 1000;
+const VOTE_POINTS = 100; // for each vote a cookie gets
+const BEST_BONUS = 100; // on top, for the round's best cookie (every one tied on top)
 const DRAW_GRACE = 3000; // how long the host's "Judge now" waits for cookies still on their pads
 
 // Built-in themes: never the same one twice in a room in a night (room.gingerbreadSeen).
@@ -120,7 +121,6 @@ function startRound(room, ctx) {
   g.order = [];
   g.votes = {};
   g.result = null;
-  g.give = {};
   ctx.setTimer(room, g.time * 1000, () => decorateTimeUp(room, ctx));
 }
 
@@ -168,52 +168,27 @@ function reveal(room, ctx) {
   ctx.clearTimer(room);
   const counts = Object.fromEntries(g.order.map((id) => [id, 0]));
   for (const [voter, target] of Object.entries(g.votes)) if (target in counts && target !== voter) counts[target] += 1;
-  const values = Object.values(counts);
-  const top = Math.max(0, ...values);
-  const bottom = Math.min(...values);
-  // One cookie (or none) is no contest. Otherwise fewest votes drink (all of them on a tie for
-  // fewest; everyone, if it's all square, and then nobody's won); most votes hand out the same.
-  const contest = g.order.length >= 2;
-  const tied = contest && top === bottom;
-  const losers = contest ? g.order.filter((id) => counts[id] === bottom) : [];
-  const winners = contest && !tied ? g.order.filter((id) => counts[id] === top) : [];
+  const top = Math.max(0, ...Object.values(counts));
+  // The best cookie: the most votes (a tie on top: all of them; it takes a vote to win it).
+  const winners = top > 0 ? g.order.filter((id) => counts[id] === top) : [];
+  const tied = g.order.length >= 2 && winners.length === g.order.length;
   const blank = here(room, ctx).filter((id) => !g.drawings[id]);
-  for (const id of losers) ctx.drink(room, id, g.sips, tied ? 'all square on the tray' : 'fewest votes for their cookie');
-  for (const id of blank) ctx.drink(room, id, g.sips, 'no cookie');
+  // What each baker earned this round: their votes, and the bonus for the best cookie. No cookie: 0.
+  const earned = {};
+  for (const id of [...g.order, ...blank]) {
+    earned[id] = (counts[id] || 0) * VOTE_POINTS + (winners.includes(id) ? BEST_BONUS : 0);
+    g.points[id] = (g.points[id] || 0) + earned[id];
+  }
   for (const [id, n] of Object.entries(counts)) {
-    g.points[id] = (g.points[id] || 0) + n;
     // Each baker's best cookie, for the champion's screen.
     if (!g.best[id] || n > g.best[id].votes) g.best[id] = { votes: n, round: g.round, theme: g.theme, image: g.drawings[id] };
   }
-  g.result = { counts, losers, winners, blank, tied };
+  g.result = { counts, earned, winners, blank, tied };
   if (winners.length) {
-    ctx.log(room, `🍪 ${winners.map((id) => ctx.name(room, id)).join(' & ')} baked the best cookie`);
+    ctx.log(room, `🍪 ${winners.map((id) => ctx.name(room, id)).join(' & ')} baked the best cookie (+${BEST_BONUS})`);
     ctx.highlight(room, 'gingerbreadBest', winners[0], top, `${ctx.name(room, winners[0])}’s cookie got ${top} vote${top === 1 ? '' : 's'} at Gingerbread Judge`);
   }
-  // The winners hand out their sips, on the clock (none in pass and play).
-  g.give = Object.fromEntries(winners.filter((id) => isActive(room, id)).map((id) => [id, true]));
   g.phase = 'reveal';
-  giveClock(room, ctx);
-}
-
-// ---------- Handing out ----------
-
-const giveReason = 'baked the best cookie';
-const owing = (room) => Object.keys(room.game.give || {}).filter((id) => isActive(room, id));
-
-function giveClock(room, ctx) {
-  const g = room.game;
-  if (!owing(room).length) return;
-  const round = g.round;
-  giving.clock(room, ctx, () => g.phase === 'reveal' && g.round === round && autoGive(room, ctx));
-}
-
-// Time's up (or the host won't wait): what's still owed goes out at random.
-function autoGive(room, ctx, skipped = false) {
-  const g = room.game;
-  ctx.clearTimer(room);
-  for (const id of owing(room)) giving.auto(room, ctx, id, g.sips, giveReason, { skipped });
-  g.give = {};
 }
 
 // ---------- The end ----------
@@ -326,19 +301,19 @@ function botCookie(skill) {
 module.exports = {
   id: 'gingerbreadJudge',
   name: 'Gingerbread Judge',
-  description: 'Ice a gingerbread person to the theme; the worst-voted cookie drinks',
+  description: 'Christmas bake-off: ice a gingerbread person to the theme, and the votes are your points',
   rules: [
     'Everyone ices the same gingerbread person to the round’s theme, against the clock.',
     'Vote for your favourite cookie (not your own).',
-    'Fewest votes drink; the best cookie hands out the same.',
-    'Most votes after the last round: Bake-off champion.',
+    `Every vote is worth ${VOTE_POINTS} points; the best cookie gets +${BEST_BONUS} (a tie on top: all of them).`,
+    'Most points after the last round: Bake-off champion.',
   ],
   minPlayers: 3,
-  order: 1.2, // next to Big Tom
+  order: 9.2, // first in the (Not) Bool menu
+  menu: 'notBool', // in the (Not) Bool Games menu: points only, nothing to drink
   options: [
     { id: 'rounds', label: 'Rounds', default: 3, choices: [3, 5].map((n) => ({ value: n, label: `${n}` })) },
     { id: 'time', label: 'Time to decorate', default: 90, choices: [{ value: 60, label: '60s' }, { value: 90, label: '90s' }, { value: 120, label: '2 min' }] },
-    { id: 'sips', label: 'Sips', default: 3, choices: [2, 3, 5].map((n) => ({ value: n, label: `${n}` })) },
   ],
   custom: [
     { id: 'themes', kind: 'list', label: 'Your themes', hint: 'One per line, e.g. “Our host after the karaoke”. Yours come up first.', maxItems: 100, maxLen: 90 },
@@ -350,7 +325,6 @@ module.exports = {
     Object.assign(room.game, {
       rounds: o.rounds,
       time: o.time,
-      sips: o.sips,
       // The host's themes first, then the built-in ones.
       deck: [...own, ...shuffle(THEMES).filter((t) => !own.includes(t))],
       round: 0,
@@ -374,12 +348,6 @@ module.exports = {
       if (!target || target === me || !voters(room, ctx).includes(me)) return;
       g.votes[me] = target; // (changeable until the last vote's in)
       if (voters(room, ctx).every((id) => g.votes[id])) reveal(room, ctx);
-    } else if (action.type === 'give' && g.phase === 'reveal' && g.give[me]) {
-      if (!giving.give(room, ctx, me, action, g.sips, giveReason)) return;
-      delete g.give[me];
-      if (!owing(room).length) ctx.clearTimer(room);
-    } else if (action.type === 'skipGive' && g.phase === 'reveal' && host) {
-      autoGive(room, ctx, true);
     } else if (action.type === 'moveOn' && host) {
       if (g.phase === 'decorate' && !onePhone(room)) {
         // Anyone still icing gets a last couple of seconds: their pad sends what's on it as the
@@ -388,7 +356,6 @@ module.exports = {
         else if (!(room.deadline && room.deadline - Date.now() <= DRAW_GRACE)) ctx.setTimer(room, DRAW_GRACE, () => startJudging(room, ctx));
       } else if (g.phase === 'judge') reveal(room, ctx);
     } else if (action.type === 'next' && g.phase === 'reveal' && host) {
-      if (owing(room).length) autoGive(room, ctx, true);
       if (g.round < g.rounds) startRound(room, ctx);
       else finish(room, ctx);
     }
@@ -406,25 +373,18 @@ module.exports = {
       const others = g.order.map((id, i) => ({ id, i })).filter(({ id }) => id !== me.id);
       return { type: 'vote', i: pick(others).i, delay: 2500 + Math.random() * 4000 };
     }
-    if (g.phase === 'reveal' && g.give[me.id] && isActive(room, me.id)) {
-      const targetId = pickHuman(room, me.id);
-      return targetId ? { type: 'give', targetId } : null;
-    }
-    if (g.phase === 'reveal' && room.hostId === me.id && !owing(room).length) return { type: 'next' };
+    if (g.phase === 'reveal' && room.hostId === me.id) return { type: 'next' };
     return null;
   },
 
-  // Everyone still icing, or still to vote; the winners handing out; then the host, to move on.
+  // Everyone still icing, or still to vote; then the host, to move on.
   waitingOn(room) {
     const g = room.game;
     const ids = room.players.filter((p) => p.connected).map((p) => p.id);
     switch (g.phase) {
       case 'decorate': return ids.filter((id) => !g.drawings[id] && !g.blank.includes(id));
       case 'judge': return ids.filter((id) => g.order.some((c) => c !== id) && !g.votes[id]);
-      case 'reveal': {
-        const givers = owing(room);
-        return givers.length ? givers : [room.hostId];
-      }
+      case 'reveal': return [room.hostId];
       default: return [];
     }
   },
@@ -434,11 +394,6 @@ module.exports = {
     const g = room.game;
     if (g.phase === 'decorate' && here(room, ctx).length && !bakers(room, ctx).length) startJudging(room, ctx);
     else if (g.phase === 'judge' && voters(room, ctx).every((id) => g.votes[id])) reveal(room, ctx);
-    else if (g.phase === 'reveal') {
-      for (const id of Object.keys(g.give)) if (!isActive(room, id)) delete g.give[id];
-      if (!owing(room).length && room.timer) ctx.clearTimer(room);
-      else if (owing(room).length && !room.timer) giveClock(room, ctx); // (lost in a restart)
-    }
   },
 
   // The cookie at `i` on the tray (judging and the reveal), or a baker's best (at the end), for
@@ -460,7 +415,8 @@ module.exports = {
       round: g.round,
       rounds: g.rounds,
       time: g.time,
-      sips: g.sips,
+      votePoints: VOTE_POINTS,
+      bonus: BEST_BONUS,
       theme: g.theme,
       points: g.points,
       onePhone: onePhone(room),
@@ -481,7 +437,6 @@ module.exports = {
       voted: g.phase === 'judge' ? Object.keys(g.votes).filter((id) => isActive(room, id)).length : 0,
       voters: g.phase === 'judge' ? voters(room, ctx).length : 0,
       result: revealed ? r : null,
-      giving: revealed ? owing(room) : [],
       // The end: everyone's best cookie, the champion's first.
       champions: g.phase === 'over' ? g.champions : [],
       best: g.phase === 'over' ? g.bestOrder.map((id, i) => ({ id, image: drawing.src(room, g.bestKey, i, g.best[id].image), votes: g.best[id].votes, theme: g.best[id].theme, round: g.best[id].round })) : [],
@@ -489,5 +444,7 @@ module.exports = {
   },
 
   THEMES,
+  VOTE_POINTS,
+  BEST_BONUS,
   __botCookie: botCookie, // (for the tests)
 };

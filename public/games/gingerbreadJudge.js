@@ -69,12 +69,13 @@
   .gj-stars .none { color: #9a7a5e; font-size: 0.72rem; letter-spacing: 0; text-shadow: none; }
   .gj-spot.won { border-color: #e3a60e; background: rgba(255,214,90,.25); }
   .gj-spot.won::after { content: '👑'; position: absolute; top: -14px; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: 1.5rem; }
-  .gj-spot.lost .gj-cookie { filter: saturate(.75) brightness(.92); }
-  .gj-tag { font-size: 0.72rem; font-weight: 800; color: #b3261e; }
+  .gj-tag { font-size: 0.72rem; font-weight: 800; color: #2f7a3e; }
+  .gj-tag.zero { color: #9a7a5e; }
   .gj-theme-small { font-size: 0.68rem; color: #8a6a4c; text-align: center; line-height: 1.15; }
   .gj-result { text-align: center; display: flex; flex-direction: column; gap: 4px; }
   .gj-result b { font-size: 1.15rem; }
   .gj-points li .count { font-weight: 900; }
+  .gj-points li .gj-plus { color: var(--muted); font-size: 0.85rem; margin-left: auto; margin-right: 8px; }
 
   /* ----- The TV: a cosy bakery ----- */
   #tv-center:has(.gj-kitchen) { width: 60rem; }
@@ -147,6 +148,7 @@
   // Names in a sentence: everyone's own (PB.name says "You" for yourself).
   const realName = (id) => PB.state.players.find((p) => p.id === id)?.name ?? '???';
   const names = (ids) => ids.map((id) => esc(realName(id))).join(' & ');
+  const pts = (n) => `${n} pt${n === 1 ? '' : 's'}`;
   const stars = (n) => (n ? `<span class="gj-stars">${'★'.repeat(n)}</span>` : '<span class="gj-stars"><span class="none">no votes</span></span>');
   // How many cookies across the tray: big enough to judge on a phone; one row of up to four on the TV.
   const cols = (n, tv) => (tv ? (n <= 4 ? Math.max(2, n) : n <= 6 ? 3 : 4) : n <= 4 ? 2 : 3);
@@ -166,12 +168,12 @@
       return `<button class="gj-spot ${g.myVote === c.i ? 'selected' : ''}" ${can ? `data-act="vote" data-i="${c.i}"` : 'disabled'}>${inner}</button>`;
     }
     const won = r.winners.includes(c.by);
-    const lost = r.losers.includes(c.by);
-    return `<div class="gj-spot ${won ? 'won' : lost ? 'lost' : ''}">
+    const got = r.earned[c.by] || 0;
+    return `<div class="gj-spot ${won ? 'won' : ''}">
       ${cookie(c.image, `${name(c.by)}'s cookie`)}
       <span class="gj-who">${PB.avatar(c.by, 'sm')}<span>${esc(name(c.by))}</span></span>
       ${stars(c.votes)}
-      ${lost ? `<span class="gj-tag">🍺 drinks ${g.sips}</span>` : ''}</div>`;
+      <span class="gj-tag ${got ? '' : 'zero'}">+${pts(got)}</span></div>`;
   }
 
   const tray = (s, list, opts = {}) => `<div class="gj-tray"><div class="gj-paper" style="--cols:${cols(list.length, opts.tv)}">${list.map((c) => spot(s, c, opts)).join('')}</div></div>`;
@@ -430,37 +432,36 @@
     const g = s.game;
     const r = g.result;
     const lines = [];
-    if (r.winners.length) lines.push(`<b>🏆 ${names(r.winners)} baked the best cookie</b>`);
-    else if (r.tied) lines.push('<b>All square on the tray!</b>');
+    if (r.tied) lines.push(`<b>All square on the tray! Everyone gets the +${g.bonus} bonus</b>`);
+    else if (r.winners.length) lines.push(`<b>🏆 ${names(r.winners)} baked the best cookie: +${g.bonus} bonus</b>`);
     else if (g.cookies.length < 2) lines.push('<b>Not much of a bake-off</b>');
-    if (r.losers.length) lines.push(`<span>🍺 ${names(r.losers)} drink${r.losers.length === 1 ? 's' : ''} ${g.sips}${r.tied ? ' (everyone tied)' : ''}</span>`);
-    if (r.blank.length) lines.push(`<span>🍺 No cookie: ${names(r.blank)} drink${r.blank.length === 1 ? 's' : ''} ${g.sips}</span>`);
+    else lines.push('<b>Not a single vote!</b>');
+    lines.push(`<span>⭐ ${g.votePoints} points a vote</span>`);
+    if (r.blank.length) lines.push(`<span>No cookie: ${names(r.blank)} ${r.blank.length === 1 ? 'scores' : 'score'} 0</span>`);
     return lines.join('');
   }
 
   function revealScreen(s) {
     const g = s.game;
-    const mine = g.giving.includes(s.me);
-    const give = mine
-      ? PB.giveSips(s, { from: s.me, sips: g.sips, key: `gj:${g.round}:${s.me}`, title: '🏆 Best cookie!' })
-      : PB.giveWait(s, g.giving, g.sips, '🏆 Best cookie');
     const last = g.round >= g.rounds;
     return `<div class="turn">⭐ The results<span>Round ${g.round} of ${g.rounds}</span></div>
       ${themeBox(g)}
       <div class="card gj-result">${resultLines(s)}</div>
-      ${give}
       ${tray(s, g.cookies)}
+      ${points(s)}
       ${s.isHost
         ? `<button data-act="next">${last ? '👑 Crown the Bake-off champion' : '🍪 Next round'}</button>`
         : `<p class="center muted">${esc(name(s.hostId))} starts the ${last ? 'final reckoning' : 'next round'}…</p>`}
       ${PB.feed(3)}`;
   }
 
+  // Everyone's points so far, most first (and this round's, at the reveal).
+  const standings = (s) => s.players.slice().sort((a, b) => (s.game.points[b.id] || 0) - (s.game.points[a.id] || 0));
   function points(s) {
     const g = s.game;
-    const board = s.players.slice().sort((a, b) => (g.points[b.id] || 0) - (g.points[a.id] || 0));
-    return `<div class="card gj-points"><h2>⭐ Votes in all</h2><ul class="players">${board.map((p) => `
-      <li>${PB.avatar(p.id)}<span class="name">${esc(p.name)}</span><span class="count">${g.points[p.id] || 0}</span></li>`).join('')}</ul></div>`;
+    const earned = g.result?.earned;
+    return `<div class="card gj-points"><h2>⭐ Points${g.result ? ' so far' : ''}</h2><ul class="players">${standings(s).map((p) => `
+      <li>${PB.avatar(p.id)}<span class="name">${esc(p.name)}</span>${earned && p.id in earned ? `<span class="gj-plus">+${earned[p.id]}</span>` : ''}<span class="count">${g.points[p.id] || 0}</span></li>`).join('')}</ul></div>`;
   }
 
   function bestTray(s, tv = false) {
@@ -478,7 +479,7 @@
     const g = s.game;
     const c = g.champions;
     return `<div class="drink win"><div class="big">👑 ${c.length ? names(c) : 'Nobody'}</div>
-        <div class="sips">${c.length > 1 ? 'share the title of Bake-off champions' : c.length ? 'is the Bake-off champion' : 'won: the judges were not impressed'}</div></div>
+        <div class="sips">${c.length > 1 ? `share the title of Bake-off champions, on ${pts(g.points[c[0]] || 0)}` : c.length ? `is the Bake-off champion, on ${pts(g.points[c[0]] || 0)}` : 'won: the judges were not impressed'}</div></div>
       <div class="gj-theme">Everyone’s best cookie</div>
       ${bestTray(s)}
       ${points(s)}
@@ -506,14 +507,12 @@
       middle = tray(s, g.cookies, { tv: true });
     } else if (s.phase === 'reveal') {
       card = `<small>Round ${g.round} of ${g.rounds} · the theme</small><div class="gj-card-theme">${esc(g.theme)}</div>
-        <div class="gj-result">${resultLines(s)}</div>
-        ${g.giving.length ? `<p>🍺 Waiting for ${names(g.giving)} to hand out ${PB.plural(g.sips, 'sip')} ${PB.timer()}</p>` : ''}`;
+        <div class="gj-result">${resultLines(s)}</div>`;
       sign = 'The judges have spoken';
       middle = tray(s, g.cookies, { tv: true });
     } else if (s.phase === 'over') {
-      const board = s.players.slice().sort((a, b) => (g.points[b.id] || 0) - (g.points[a.id] || 0));
       card = `<small>Bake-off champion</small><div class="gj-champ">👑 ${g.champions.length ? names(g.champions) : 'Nobody'}</div>
-        <ol>${board.map((p) => `<li>${esc(p.name)}: ${PB.plural(g.points[p.id] || 0, 'vote')}</li>`).join('')}</ol>`;
+        <ol>${standings(s).map((p) => `<li>${esc(p.name)}: ${pts(g.points[p.id] || 0)}</li>`).join('')}</ol>`;
       sign = 'Everyone’s best cookie';
       middle = bestTray(s, true);
     }
@@ -528,6 +527,14 @@
     tv: tvScreen,
     tvTable: false,
     tvLeft: '.gj-card',
+    // The TV's sidebar: the points (in place of the drinks leaderboard: games/README.md).
+    tvBoard(s) {
+      const g = s.game;
+      return {
+        title: g.round ? `⭐ Points · round ${g.round} of ${g.rounds}` : '⭐ Points',
+        rows: standings(s).map((p) => ({ id: p.id, value: g.points[p.id] || 0, note: 'pts' })),
+      };
+    },
     sounds(prev, s) {
       if (s.phase === prev.phase && s.game.round === prev.game.round) return [];
       if (s.phase === 'decorate') return ['bell'];

@@ -331,3 +331,22 @@ test('a tie for the Nicest goes to whoever has fewer Naughty votes', () => {
   assert.deepStrictEqual(f.nicest, ['p2'], 'not the Naughtiest as well');
   t.cleanup();
 });
+
+test('whoever leads both tallies is only the Naughtiest; the Nicest goes to the next nicest', () => {
+  const t = setup(game, 3, { rounds: 5 });
+  ['naughty', 'nice', 'nice', 'naughty', 'naughty'].forEach((k, i) => setKind(t, i + 1, k));
+  const giveOut = () => {
+    for (const id of game.waitingOn(t.room)) if (t.room.game.payout[id]) t.act(Number(id.slice(1)), 'give', { targetId: id === 'p0' ? 'p1' : 'p0' });
+  };
+  // p1 gets every Naughty vote and most Nice votes; p2 gets the rest of the Nice votes.
+  for (const votes of [[1, 0, 1], [1, 2, 1], [1, 2, 1], [1, 0, 1], [1, 0, 1]]) {
+    voteAll(t, votes);
+    giveOut();
+    t.act(0, 'next');
+  }
+  const f = t.view(0).final;
+  assert.ok(t.room.game.tally.nice.p1 > t.room.game.tally.nice.p2);
+  assert.deepStrictEqual(f.naughtiest, ['p1']);
+  assert.deepStrictEqual(f.nicest, ['p2']);
+  t.cleanup();
+});

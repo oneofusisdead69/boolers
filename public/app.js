@@ -402,6 +402,8 @@ function renderHome() {
       <div class="segmented game-menus pp-menus">${MENUS.map(([id, label], i) => `
         <button class="${i ? '' : 'selected'}" data-pp-menu="${id}">${label}</button>`).join('')}</div>
       <div class="pass-play" data-pp-list="notBool" hidden>
+        <a class="btn-link" href="/play/local.html?game=gingerbreadJudge">🍪 Gingerbread Judge</a>
+        <a class="btn-link" href="/play/local.html?game=sleighRace">🛷 Sleigh Race</a>
         <a class="btn-link" href="/play/local.html?game=darts">🎯 Darts</a>
         <a class="btn-link" href="/play/local.html?game=jeopardy">🟦 Bool Jeopardy</a>
       </div>
@@ -414,12 +416,10 @@ function renderHome() {
         <a class="btn-link" href="/play/local.html?game=liarsDice">🤥 Liar's Dice</a>
         <a class="btn-link" href="/play/local.html?game=shotPoker">☠️ Shot Poker</a>
         <a class="btn-link" href="/play/local.html?game=horseRace">🏇 Horse Race</a>
-        <a class="btn-link" href="/play/local.html?game=sleighRace">🛷 Sleigh Race</a>
         <a class="btn-link" href="/play/local.html?game=aceRace">♠️ Ace Race</a>
         <a class="btn-link" href="/play/local.html?game=boatRace">🚣 Boat Race</a>
         <a class="btn-link" href="/play/local.html?game=beerPong">🏓 Beer Pong</a>
         <a class="btn-link" href="/play/local.html?game=quarters">🪙 Quarters</a>
-        <a class="btn-link" href="/play/local.html?game=gingerbreadJudge">🍪 Gingerbread Judge</a>
       </div>
     </div>
     <div class="spacer"></div>

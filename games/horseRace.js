@@ -43,7 +43,7 @@ const WOBBLE = 0.05; // random wobble in speed each tick, as a share of the pace
 // There's no top speed, but past ×2 each green is worth less and less: the boost halves for every
 // further ×0.25 (and the needle speeds up with the horse), so ×3 takes fifty greens in a row and
 // ×4 hardly ever happens.
-// (lib/race.js: the same rule as Sleigh Race's.)
+// (lib/race.js: softBoost.)
 const HIT = { green: 0.12, yellow: 0, red: -0.25 };
 const speedAfter = (mult, hit) => race.softBoost(mult, HIT[hit]);
 const TAP_GAP_MS = 250; // fastest a jockey can tap
