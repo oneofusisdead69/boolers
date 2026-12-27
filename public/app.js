@@ -406,6 +406,7 @@ function renderHome() {
         <a class="btn-link" href="/play/local.html?game=sleighRace">🛷 Sleigh Race</a>
         <a class="btn-link" href="/play/local.html?game=darts">🎯 Darts</a>
         <a class="btn-link" href="/play/local.html?game=jeopardy">🟦 Bool Jeopardy</a>
+        <a class="btn-link" href="/play/local.html?game=topAnswers">📋 Top Answers</a>
       </div>
       <div class="pass-play" data-pp-list="bool">
         <a class="btn-link" href="/play/local.html?game=slevens">🎲 Slevens</a>

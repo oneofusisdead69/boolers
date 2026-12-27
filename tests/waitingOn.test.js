@@ -24,6 +24,7 @@ const OPTIONAL = {
   trackRacing: ['honk', 'car'], // a toot mid-race; picking a car on the grid
   bigTom: ['bestQuestion'], // the end-of-game poll: playing again goes ahead without it
   jeopardy: ['buzz'], // the buzzers are open to anyone (on a clock)
+  topAnswers: ['buzz'], // the face-off's two buzzers race (on a clock)
   shootingGallery: ['shoot', 'reload'], // everyone shoots (and reloads) at once, on the clock
 };
 const HOST_MAY = { liarsDice: ['next'], shotPoker: ['deal'], bigTom: ['moveOn'] };

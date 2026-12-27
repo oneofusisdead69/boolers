@@ -226,6 +226,19 @@
         tone(ac, out, { freq: 523, type: 'square', at, len: 0.12, gain: 0.05 });
       }
     },
+    // Top Answers: a bright two-note ding as an answer flips over on the board.
+    reveal(ac, out) {
+      tone(ac, out, { freq: 1047, type: 'triangle', len: 0.16, gain: 0.26 });
+      tone(ac, out, { freq: 1568, type: 'triangle', at: 0.09, len: 0.35, gain: 0.24 });
+      burst(ac, out, { len: 0.08, freq: 6000, q: 0.7, gain: 0.12 });
+    },
+    // ... and a low double buzz for a strike.
+    strike(ac, out) {
+      for (const at of [0, 0.22]) {
+        tone(ac, out, { freq: 110, type: 'sawtooth', at, len: 0.18, gain: 0.2 });
+        tone(ac, out, { freq: 116, type: 'square', at, len: 0.18, gain: 0.1 });
+      }
+    },
     // Rising arpeggio.
     win(ac, out) {
       [523, 659, 784, 1047].forEach((freq, i) => tone(ac, out, { freq, type: 'triangle', at: i * 0.11, len: i === 3 ? 0.6 : 0.18, gain: 0.3 }));
